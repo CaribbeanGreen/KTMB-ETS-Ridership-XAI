@@ -34,11 +34,14 @@
   // forecast rows: same layout, but no actual ridership and their own model baseline
   if (FC) {
     const idx = new Map(D.districts.map((d, i) => [d.name, i]));
+    // a date with published ridership always shows the actual row, even while a newer forecast is being made
+    const hasActual = new Set(rows.map((r) => r.district + "|" + r.date));
     FC.rows.forEach((r) => {
       const o = {};
       FC.rowFields.forEach((k, i) => (o[k] = r[i]));
       o.district = idx.get(o.districtName);
       if (o.district === undefined) return;
+      if (hasActual.has(o.district + "|" + o.date)) return;
       o.actual = null;
       o.v = {};
       V.forEach((k, i) => (o.v[k] = o.values[i]));

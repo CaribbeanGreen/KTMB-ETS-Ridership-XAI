@@ -51,19 +51,21 @@ FULL_AT = os.environ.get("ETS_FULL_AT", "03:00")
 
 JOBS = {
     "forecast": {"label": "Update forecast",
-                 "steps": [["07_forecast.py", "--reuse"]]},
+                 "steps": [["07_forecast.py", "--reuse"], ["08_archive_score.py"]]},
     "full": {"label": "Full data update",
              "steps": [["01_collect.py", "--latest"], ["02_build_dataset.py"],
-                       ["06_prepare_dashboard.py", "--reuse"], ["07_forecast.py"]]},
+                       ["06_prepare_dashboard.py", "--reuse"], ["07_forecast.py"],
+                       ["08_archive_score.py"]]},
 }
 
 job = {"running": False, "name": None, "step": 0, "steps": 0, "script": None, "started": None,
        "finished": None, "ok": None, "lines": [], "progress": 0.0, "eta": None, "phase": ""}
 
 # typical seconds per step on a normal PC, used for the time estimate until a step reports its own
-TYPICAL = {"01_collect.py": 120, "02_build_dataset.py": 60, "06_prepare_dashboard.py": 240, "07_forecast.py": 600}
+TYPICAL = {"01_collect.py": 120, "02_build_dataset.py": 60, "06_prepare_dashboard.py": 240, "07_forecast.py": 600, "08_archive_score.py": 10}
 LABEL = {"01_collect.py": "Downloading new ridership and weather", "02_build_dataset.py": "Rebuilding the dataset",
-         "06_prepare_dashboard.py": "Explaining the newest past days", "07_forecast.py": "Forecasting"}
+         "06_prepare_dashboard.py": "Explaining the newest past days", "07_forecast.py": "Forecasting",
+         "08_archive_score.py": "Archiving and scoring past forecasts"}
 TREE = re.compile(r"tree (\d+)/(\d+).*?about (\d+)s left")
 
 

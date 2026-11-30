@@ -152,6 +152,33 @@ The model never uses past ridership as an input, so it can predict any date once
 - Re-run `python 07_forecast.py` whenever you want fresher weather; `--until 2027-01-31` forecasts further, `--offline` skips the API.
 - The dashboard's **Recommended action** (report Algorithm 3.2) is rule-based: surge level + the strongest TreeSHAP factors + heavy-rain alert.
 
+## Forecast archive and forward test (08_archive_score.py)
+
+`07_forecast.py` overwrites `forecast.csv` every day, so `08_archive_score.py` runs after it (in both the daily and the
+monthly job of `serve.py`) and:
+
+1. keeps a dated copy: `data/processed/forecast/archive/forecast_<issued>.csv` (never overwritten);
+2. scores every archived forecast once its days have published ridership, using only the days forecast with the
+   Open-Meteo weather **forecast** (the genuinely ahead-of-time days), against the report's naive baseline
+   -> `data/processed/forecast/forecast_scores.csv` (district MAE/RMSE, network MAPE and bias, per issued forecast);
+3. optionally commits the archive and scores to a data-only branch, so each commit's time proves the forecast existed
+   before the actual ridership was published.
+
+Set up the data-only branch once (on the machine that runs `serve.py`, e.g. the NAS):
+
+```
+git clone https://github.com/CaribbeanGreen/KTMB-ETS-Ridership-XAI ets-forecast-archive
+cd ets-forecast-archive
+git switch --orphan forecast-archive
+git commit --allow-empty -m "Start forecast archive"
+git push -u origin forecast-archive
+```
+
+then start `serve.py` with `ETS_ARCHIVE_GIT_DIR=<full path to ets-forecast-archive>` (that checkout needs push access,
+e.g. a fine-grained token limited to this repository). Without the variable the archive and scores are still kept
+locally; a git failure is logged and never stops the forecast. Ridership is published monthly, so a forecast is scored
+when the full update on day 1 brings in its dates.
+
 ## Known limitations
 
 - **No school-holiday flag yet.** MOE school-holiday dates change yearly and group by state, so they have to be typed in by hand from the official MOE calendars. Worth adding: school breaks are a real surge driver.
@@ -167,6 +194,7 @@ ets_treeshap.py            TreeSHAP (path-dependent, vectorised) + exact Shapley
 05_explain.py              explanation outputs for Chapter 4.7 -> data/processed/shap/
 06_prepare_dashboard.py    final model (models/rf_final.npz), holdout results (data/processed/holdout/), dashboard/data.js
 07_forecast.py             forecast model (models/rf_forecast.npz), future predictions (data/processed/forecast/), dashboard/forecast.js
+08_archive_score.py        dated archive of every forecast + forward-test scores (data/processed/forecast/archive, forecast_scores.csv)
 dashboard/                 prediction dashboard: index.html + style.css + app.js (hand-written, no framework)
 models/rf_model.npz        trained model
 data/processed/model/      test results, predictions and charts
