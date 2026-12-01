@@ -22,6 +22,7 @@
       <h1>KTMB ETS Surge Predictor</h1>
       <p>Random Forest forecast with a TreeSHAP reason for every number</p>
       <p class="theme-pick">
+        <button type="button" id="help" aria-haspopup="dialog">&#9654; How to use</button>
         <button type="button" id="mode" aria-pressed="false">Dark mode</button>
       </p>
     </div>
@@ -139,7 +140,7 @@
       <h2 id="trend-title">Three weeks around this date</h2>
       <figure>
         <div id="trend"></div>
-        <figcaption><span class="light-only">Black</span><span class="dark-only">White</span>: actual trips. Red: predicted trips. Dashed line: selected date. Click a day to select it.</figcaption>
+        <figcaption><span class="light-only">Black</span><span class="dark-only">White</span>: actual trips. Red: predicted trips. Grey dots: a normal day (same-weekday average of ordinary days). Dashed line: selected date. Click a day to select it.</figcaption>
       </figure>
     </section>
 
@@ -151,6 +152,19 @@
   </main>
 
   <footer id="footer"></footer>
+
+  <!-- "How to use": tutorial video + guided tour (tour steps and video address are in app.js) -->
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="guide-head">
+      <h2 id="guide-title">How to use this dashboard</h2>
+      <button type="button" id="guide-close" aria-label="Close">&times;</button>
+    </div>
+    <p class="guide-intro">Watch the short video (about 1 minute), or follow the guided tour step by step on this page.</p>
+    <video id="guide-video" controls playsinline preload="none"></video>
+    <p class="guide-actions">
+      <button type="button" id="guide-tour">Start the guided tour</button>
+    </p>
+  </dialog>
 
   <script src="data.js"></script>
   <script src="forecast.js"></script>  <!-- written by 07_forecast.py; the page still works without it -->

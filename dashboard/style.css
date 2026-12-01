@@ -264,3 +264,35 @@ button:disabled { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 [data-theme="dark"] svg.chart rect[fill="#c8102e"], [data-theme="dark"] svg.chart circle { fill: var(--red); }
 [data-theme="dark"] svg.chart path[stroke="#c8102e"] { stroke: var(--red); }
 [data-theme="dark"] svg.chart rect.hit { fill: transparent; }
+
+/* ---- "How to use" dialog and guided tour */
+#help { height: 28px; padding: 0 10px; font-size: 12px; background: var(--red); color: #fff; border-color: var(--red); }
+#help:hover { background: #a50d26; }
+#guide { width: min(760px, calc(100vw - 24px)); padding: 0; border: 1px solid var(--rule); border-top: 4px solid var(--red);
+  background: var(--panel); color: var(--ink); }
+#guide::backdrop { background: rgba(11, 21, 40, 0.6); }
+#guide .guide-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+#guide h2 { font-size: 17px; color: var(--navy); }
+#guide-close { width: 32px; height: 32px; padding: 0; font-size: 20px; line-height: 1; }
+#guide .guide-intro { padding: 10px 16px 0; color: var(--muted); }
+#guide video { display: block; width: calc(100% - 32px); margin: 10px 16px; aspect-ratio: 16 / 9; background: #0b1528; }
+#guide .guide-actions { padding: 0 16px 16px; }
+#guide-tour { width: 100%; height: 38px; background: var(--navy); color: #fff; border-color: var(--navy); }
+#guide-tour:hover { background: var(--navy-2); }
+
+#tour { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+#tour .hole { position: fixed; border: 3px solid var(--red); pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(11, 21, 40, 0.6); transition: all 0.4s cubic-bezier(.22, .8, .3, 1); }
+#tour .tip { position: fixed; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-top: 4px solid var(--navy);
+  padding: 12px 14px; pointer-events: auto; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.3);
+  transition: left 0.4s cubic-bezier(.22, .8, .3, 1), top 0.4s cubic-bezier(.22, .8, .3, 1); }
+#tour .n { font: 600 11px var(--sign); letter-spacing: 0.08em; color: var(--red); }
+#tour h4 { margin: 3px 0 5px; font: 600 17px var(--sign); color: var(--navy); }
+#tour p { font-size: 14px; line-height: 1.5; }
+#tour .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+#tour .row button { height: 32px; padding: 0 12px; }
+#tour .go { background: var(--navy); color: #fff; border-color: var(--navy); }
+#tour .skip { margin-right: auto; border-color: transparent; color: var(--muted); background: transparent; }
+@media (prefers-reduced-motion: reduce) { #tour .hole, #tour .tip { transition: none; } }
+[data-theme="dark"] #help { background: var(--red); color: #fff; border-color: var(--red); }
+[data-theme="dark"] #guide-tour, [data-theme="dark"] #tour .go { background: #2a4f95; border-color: #2a4f95; color: #fff; }

@@ -328,11 +328,11 @@
     for (let i = -10; i <= 10; i++) {
       const d = shiftDate(date, i);
       const r = byKey.get(k + "|" + d);
-      if (r) pts.push({ i, d, actual: r.actual, pred: r.pred });
+      if (r) pts.push({ i, d, actual: r.actual, pred: r.pred, normal: r.normalSameWeekday });
     }
     if (!pts.length) { box.innerHTML = "<p>No data around this date.</p>"; return; }
     const W = 720, H = 300, m = { l: 60, r: 14, t: 12, b: 30 };
-    const vals = pts.flatMap((p) => (p.actual === null ? [p.pred] : [p.actual, p.pred]));
+    const vals = pts.flatMap((p) => (p.actual === null ? [p.pred, p.normal] : [p.actual, p.pred, p.normal]));
     let lo = Math.min(...vals), hi = Math.max(...vals);
     const pad = Math.max((hi - lo) * 0.12, 5);
     lo = Math.max(0, lo - pad); hi = hi + pad;
@@ -366,6 +366,8 @@
     });
     svg += "</g>";
     svg += '<line x1="' + x(0) + '" x2="' + x(0) + '" y1="' + m.t + '" y2="' + (H - m.b) + '" stroke="#000000" stroke-width="1" stroke-dasharray="4 4"></line>';
+    // grey dotted: a normal day (same-weekday average of ordinary days), the baseline behind "Compared with a normal day"
+    svg += '<path class="normal" d="' + line("normal") + '" fill="none" stroke="#8a93a3" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"></path>';
     svg += '<path d="' + line("actual") + '" fill="none" stroke="#000000" stroke-width="2"></path>';
     svg += '<path d="' + line("pred") + '" fill="none" stroke="#c8102e" stroke-width="2"></path>';
     const sel0 = pts.find((p) => p.i === 0);
@@ -375,7 +377,7 @@
       svg += '<rect class="hit" data-d="' + p.d + '" x="' + (x(p.i) - step / 2) + '" y="' + m.t + '" width="' + step +
         '" height="' + (H - m.t - m.b) + '" fill="transparent" cursor="pointer"><title>' + longDate(p.d) + ": " +
         (p.actual === null ? "forecast " + fmt(p.pred) : "actual " + fmt(p.actual) + ", predicted " + fmt(p.pred)) +
-        " trips (click to select)</title></rect>";
+        ", normal day " + fmt(p.normal) + " trips (click to select)</title></rect>";
     });
     svg += "</svg>";
     const known = pts.filter((p) => p.actual !== null);
@@ -385,8 +387,10 @@
     } else {
       const errAvg = known.reduce((a, p) => a + Math.abs(p.pred - p.actual), 0) / known.length;
       const actAvg = known.reduce((a, p) => a + p.actual, 0) / known.length;
+      const normAvg = known.reduce((a, p) => a + Math.abs(p.normal - p.actual), 0) / known.length;
       note = "Over the " + known.length + " days with actual figures the prediction was off by " + fmt(errAvg) +
-        " trips a day on average (" + (errAvg / actAvg * 100).toFixed(1) + "% of actual demand)." +
+        " trips a day on average (" + (errAvg / actAvg * 100).toFixed(1) + "% of actual demand); simply expecting a " +
+        "normal day would have been off by " + fmt(normAvg) + " (" + (normAvg / actAvg * 100).toFixed(1) + "%)." +
         (known.length < pts.length ? " The rest are forecasts." : "");
     }
     box.innerHTML = svg + "<p>" + note + "</p>";
@@ -564,4 +568,120 @@
   } else {
     poll();
   }
+})();
+
+// ---- "How to use": tutorial video + guided spotlight tour (same idea as the pantun-coherence app's "Cara guna").
+// The tour dims the page and highlights one part at a time with a plain-words note; Next / Back / Skip, arrow keys
+// and Esc work. It opens by itself on a browser's first visit (remembered in localStorage) and again from the
+// "How to use" button. Steps whose part is not on the page are skipped.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  // The video is served from GitHub through the jsDelivr CDN, so it does not use the home server's upload.
+  const VIDEO = "https://cdn.jsdelivr.net/gh/CaribbeanGreen/KTMB-ETS-Ridership-XAI@main/dashboard/tutorial/how-to-use.mp4";
+  const POSTER = VIDEO.replace(".mp4", ".jpg");
+  const DONE_KEY = "ets-tour-done";
+
+  const STEPS = [
+    ["#district", "1. Choose a district",
+     "Pick the area where passengers get on the train, for example Kuala Lumpur or Kinta (Ipoh)."],
+    [".date-row", "2. Choose a date",
+     "Type a date, or use the ‹ › arrows to move one day. Past days also show what really happened; " +
+     "future days are forecasts."],
+    ["#predict", "3. Press Predict", "The answer appears below."],
+    ["#board", "4. Read the answer",
+     "<b>Predicted trips</b>: how many trips the system expects that day. <b>Compared with a normal day</b>: " +
+     "how much busier or quieter than usual. <b>Status</b> turns red when a surge is expected. " +
+     "<b>Actual trips</b> shows the real number once the day has passed."],
+    ["#why", "5. See why",
+     "Each bar is one reason. <b>Red</b> bars push the number up (for example a public holiday), dark bars " +
+     "pull it down. The longest bar is the main reason."],
+    ["#todo", "6. What to do", "Suggested actions for station and train staff on that day."],
+    ["#extra-trend", "7. Three weeks at a glance",
+     "Black line: what really happened. Red line: what the system predicted. Grey dots: a normal day, so the " +
+     "gap above them is the surge. Click any day to open it."],
+    ["#extra-peaks", "8. Busiest days ahead",
+     "The busiest coming day in each district. Click one to open it."],
+    ["#layer-status", "9. Is it up to date?",
+     "Here you see the date of the latest real ridership data and when the forecast was made. " +
+     "It updates by itself every morning."],
+  ];
+
+  function tour() {
+    const old = $("tour"); if (old) old.remove();
+    const steps = STEPS.filter((s) => document.querySelector(s[0]));
+    if (!steps.length) return;
+    const root = document.createElement("div");
+    root.id = "tour";
+    root.innerHTML = '<div class="hole"></div><div class="tip" role="dialog" aria-live="polite"></div>';
+    document.body.appendChild(root);
+    const hole = root.querySelector(".hole"), tip = root.querySelector(".tip");
+    let i = 0;
+
+    const place = () => {
+      const el = document.querySelector(steps[i][0]);
+      if (!el) return;
+      const r = el.getBoundingClientRect(), pad = 6, W = innerWidth, H = innerHeight;
+      const L = Math.max(4, r.left - pad), T = Math.max(4, r.top - pad);
+      const R = Math.min(W - 4, r.right + pad), B = Math.min(H - 4, r.bottom + pad);
+      Object.assign(hole.style, { left: L + "px", top: T + "px", width: Math.max(0, R - L) + "px", height: Math.max(0, B - T) + "px" });
+      const th = tip.offsetHeight || 180;
+      if (W < 640) {                                   // phone: full-width note on the edge away from the part
+        tip.style.width = W - 24 + "px"; tip.style.left = "12px";
+        tip.style.top = (H - B >= th + 16 || H - B >= T ? H - th - 12 : 12) + "px";
+        return;
+      }
+      const tw = Math.min(340, W - 24);
+      tip.style.width = tw + "px";
+      let left = r.right + 16, top = r.top;
+      if (left + tw > W - 12) { left = Math.max(12, Math.min(W - tw - 12, r.left)); top = r.bottom + 14; }
+      if (top + th > H - 12) top = Math.max(12, r.top - th - 14);
+      tip.style.left = left + "px"; tip.style.top = Math.max(12, top) + "px";
+    };
+    const finish = () => {
+      try { localStorage.setItem(DONE_KEY, "1"); } catch (e) { /* storage blocked */ }
+      root.remove(); removeEventListener("resize", place); document.removeEventListener("scroll", place, true);
+      document.removeEventListener("keydown", keys, true);
+      $("help").focus();
+    };
+    const keys = (e) => {
+      if (e.key === "Escape") finish();
+      else if (e.key === "ArrowRight" && i < steps.length - 1) { i++; show(); }
+      else if (e.key === "ArrowLeft" && i > 0) { i--; show(); }
+    };
+    const show = () => {
+      const [sel, title, text] = steps[i], last = i === steps.length - 1;
+      tip.innerHTML = '<p class="n">STEP ' + (i + 1) + " OF " + steps.length + "</p><h4>" + title + "</h4><p>" + text + "</p>" +
+        '<p class="row">' + (last ? "" : '<button type="button" class="skip">Skip tour</button>') +
+        (i ? '<button type="button" class="back">Back</button>' : "") +
+        '<button type="button" class="go">' + (last ? "Done" : "Next") + "</button></p>";
+      tip.querySelector(".go").onclick = () => (last ? finish() : (i++, show()));
+      const b = tip.querySelector(".back"); if (b) b.onclick = () => { i--; show(); };
+      const k = tip.querySelector(".skip"); if (k) k.onclick = finish;
+      tip.querySelector(".go").focus({ preventScroll: true });
+      const el = document.querySelector(sel);
+      el.style.scrollMarginTop = "16px";
+      el.scrollIntoView(innerWidth < 640 ? { block: "start" } : { block: "center", behavior: "smooth" });
+      place(); [120, 350, 700, 1100].forEach((ms) => setTimeout(place, ms));
+    };
+    addEventListener("resize", place); document.addEventListener("scroll", place, true);
+    document.addEventListener("keydown", keys, true);
+    show();
+  }
+
+  const dlg = $("guide"), video = $("guide-video");
+  if (!dlg || !$("help")) return;
+  $("help").addEventListener("click", () => {
+    if (!video.src) { video.poster = POSTER; video.src = VIDEO; }   // load the video only when asked for
+    dlg.showModal();
+  });
+  const close = () => { video.pause(); dlg.close(); };
+  $("guide-close").addEventListener("click", close);
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });   // click outside the box
+  dlg.addEventListener("close", () => video.pause());
+  $("guide-tour").addEventListener("click", () => { close(); setTimeout(tour, 150); });
+
+  let seen = false;
+  try { seen = localStorage.getItem(DONE_KEY) === "1" || new URLSearchParams(location.search).has("notour"); } catch (e) {}
+  if (!seen) setTimeout(tour, 900);                    // first visit: start the tour once the page has drawn
+  window.ETS_TOUR = tour;
 })();
