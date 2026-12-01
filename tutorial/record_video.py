@@ -26,7 +26,7 @@ CHROME = shutil.which("google-chrome") or shutil.which("chrome") or shutil.which
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 W, H, FPS = 1280, 720, 30
 DISTRICT = "Kota Setar"          # example only; the testing tasks use Kinta and Kuala Lumpur
-FUTURE, PAST = "2026-12-31", "2026-10-10"
+FUTURE, PAST = "2026-12-27", "2026-02-16"   # Christmas surge (forecast) and Chinese New Year eve (with actual figures)
 
 # ---------------------------------------------------------------------------------------------------------------
 # Overlay + frame function (runs in the page)
@@ -40,10 +40,10 @@ OVERLAY = r"""
     font: 600 23px/1.35 'Segoe UI', Arial, sans-serif; padding: 12px 24px; border-left: 6px solid #c8102e;
     box-shadow: 0 10px 30px rgba(0,0,0,.35); opacity: 0; text-align: center; }
   #v-cap b { color: #ffd25e; }
-  #v-step { position: fixed; left: 18px; top: 16px; z-index: 3000; display: flex; opacity: 0;
+  #v-step { position: fixed; left: 18px; bottom: 92px; z-index: 3000; display: flex; opacity: 0;
     font: 700 18px 'Segoe UI', Arial, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
   #v-step b { background: #c8102e; color: #fff; padding: 8px 14px; } #v-step span { background: #fff; color: #0b2a5b; padding: 8px 16px; }
-  #v-tag { position: fixed; right: 14px; top: 14px; z-index: 3000; background: rgba(255,255,255,.94); color: #5c6573;
+  #v-tag { position: fixed; right: 14px; bottom: 92px; z-index: 3000; background: rgba(255,255,255,.94); color: #5c6573;
     font: 600 13px 'Segoe UI', Arial; padding: 4px 10px; border: 1px solid #d5dae2; }
   #v-dim { position: fixed; z-index: 2890; pointer-events: none; box-shadow: 0 0 0 9999px rgba(11,21,40,.36); opacity: 0; }
   #v-ring { position: fixed; z-index: 2900; border: 4px solid #c8102e; pointer-events: none; opacity: 0; }
@@ -210,15 +210,17 @@ def build():
     P.point("#b-change", .3, .6)
     P.say("<b>Compared with a normal day</b>: how much busier than usual.", 3.2)
     P.point("#b-status", .3, .6)
-    P.say("<b>Status</b> turns red when a <b>surge</b> is expected.", 3.0)
+    P.say("<b>Status</b> is filled in blue when a <b>surge</b> is expected.", 3.0)
 
     P.step("5", "See why")
     P.ring(None)
     P.scroll("#why", "center", 1.1)
-    P.ring("#why"); P.point("#factors", .75, .12)
-    P.say("Each bar is one <b>reason</b>. Red bars push the number up.", 3.4)
-    P.point("#factors", .25, .12)
-    P.say("The <b>longest bar</b> is the main reason.", 2.8)
+    P.ring("#why"); P.point("#factors", .62, .1)
+    P.say("Read from the top: it starts at the district's <b>normal level</b>.", 3.2)
+    P.point("#factors", .7, .3)
+    P.say("Each bar is one <b>reason</b>: navy adds trips, grey removes them.", 3.4)
+    P.point("#factors", .8, .93)
+    P.say("It ends at the <b>prediction</b>. The longest bar is the main reason.", 3.4)
 
     P.step("6", "What to do")
     P.ring("#todo"); P.point("#actions", .3, .2)
@@ -244,19 +246,37 @@ def build():
     P.ring(None)
     P.scroll("#extra-trend", "center", 1.2)
     P.ring("#extra-trend"); P.point("#trend", .7, .45)
-    P.say("<b>Black</b>: what really happened. <b>Red</b>: the prediction.", 3.4)
-    P.say("<b>Grey dots</b>: a normal day. The gap above it is the surge.", 3.4)
-    P.say("Click any day to open it.", 2.2)
+    P.say("<b>Black</b>: what really happened. <b>Blue</b>: the prediction.", 3.4)
+    P.say("<b>Thin grey</b>: a normal day. The gap above it is the surge.", 3.4)
+    P.say("<b>Shaded</b>: the festive travel period. Click any day to open it.", 3.2)
+
+    def tab(name):
+        def f(pg):
+            pg.click("#tab-" + name, force=True)
+        return f
 
     P.step("9", "Busiest days ahead")
-    P.ring("#extra-peaks"); P.point("#peaks", .3, .1)
-    P.say("The <b>busiest coming day</b> in each district. Click one to open it.", 3.4)
-
-    P.step("10", "Is it up to date?")
     P.ring(None)
     P.scroll(None, dur=1.2)
-    P.ring("#layer-status"); P.point("#layer-status", .8, .55)
-    P.say("Here: the latest <b>real data</b> and when the <b>forecast</b> was made.", 3.6)
+    P.ring("#tab-surges"); P.point("#tab-surges")
+    P.say("Open the <b>Upcoming surges</b> tab.", 2.4)
+    P.click(tab("surges"))
+    P.wait(0.6)
+    P.ring("#extra-peaks"); P.point("#peaks", .3, .08)
+    P.say("The <b>busiest coming day</b> in each district, longest bar first.", 3.4)
+    P.ring("#extra-map"); P.point("#map", .3, .55)
+    P.say("The same surges on a <b>map of the ETS line</b>: a bigger circle, more extra trips.", 3.8)
+    P.say("Click a bar or a circle to open that day.", 2.6)
+
+    P.step("10", "Is it up to date?")
+    P.ring("#fresh"); P.point("#fresh", .5, .5)
+    P.say("Beside the tabs: the latest <b>real data</b> and when the <b>forecast</b> was made.", 3.6)
+    P.ring("#tab-data"); P.point("#tab-data")
+    P.say("The <b>Data &amp; model</b> tab has the sources and how accurate the model is.", 3.6)
+    P.click(tab("data"))
+    P.wait(0.6)
+    P.ring("#about"); P.point("#about", .5, .5)
+    P.wait(2.4)
 
     P.step(None, None)
     P.ring("#help"); P.point("#help")
