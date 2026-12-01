@@ -41,8 +41,8 @@
         <p id="update-status"></p>
         <p id="update-prompt" hidden></p>
         <p class="update-actions">
-          <button type="button" id="update-forecast">Update forecast</button>
-          <button type="button" id="update-full">Full data update</button>
+          <button type="button" id="update-forecast" title="Fetches today's 16-day weather forecast and re-runs the forecast. Takes a few minutes. The hosted site does this automatically every day at 06:00.">Update forecast</button>
+          <button type="button" id="update-full" title="Adds newly published ETS ridership and observed weather, then retrains the model. Takes 30 to 60 minutes. The hosted site does this automatically on the 1st of each month at 03:00.">Full data update (retrains the model)</button>
         </p>
         <div id="update-run" hidden>
           <p class="run-row">
@@ -110,7 +110,7 @@
 
       <div class="explain">
         <section id="why" aria-labelledby="h-why">
-          <h3 id="h-why">Why this number</h3>
+          <h3 id="h-why">What is driving this prediction</h3>
           <p id="why-lead"></p>
           <p id="baseline"></p>
           <figure id="shap-figure">
