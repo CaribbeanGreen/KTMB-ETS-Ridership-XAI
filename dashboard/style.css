@@ -11,7 +11,7 @@
   --muted: #5c6573;
   --rule: #d5dae2;
   --rule-2: #e8ebf0;
-  --page: #eef0f3;
+  --page: #edf1f7;          /* light grey with a hint of KTMB navy (DSC651 Modul p48: grey with a hint of colour) */
   --panel: #ffffff;
   --text: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --sign: var(--text);       /* one font family across the page and the charts (DSC651 T4P2 p36) */
@@ -195,8 +195,7 @@ svg.chart { display: block; width: 100%; max-width: 100%; height: auto; }
 #top::before {                      /* the track: rail + sleepers */
   content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 4px; pointer-events: none;
   background:
-    linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)) 0 0 / 100% 1px no-repeat,
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 3px, transparent 3px 14px) 0 1px / 100% 3px no-repeat;
+    linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)) 0 0 / 100% 1px no-repeat;   /* one clean rail, no sleeper dashes */
 }
 #top::after {                       /* the train: three coaches, windows, stripe, slanted nose */
   --train-body: #ffffff; --train-window: #0b2a5b; --train-stripe: #c8102e; --train-gap: #0b2a5b;
@@ -208,11 +207,11 @@ svg.chart { display: block; width: 100%; max-width: 100%; height: auto; }
     var(--train-body);
   clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 0 100%);
   transform: translateX(-110%);
-  animation: ets-run 12s cubic-bezier(0.45, 0.05, 0.35, 1) 0.3s infinite;   /* one run, then a quiet gap */
+  animation: ets-run 4s cubic-bezier(0.45, 0.05, 0.35, 1) 0.3s 1 both;   /* runs once on page load, then nothing moves (DSC651 T1P2: avoid distraction) */
 }
 @keyframes ets-run {
-  0%        { transform: translateX(-110%); }
-  30%, 100% { transform: translateX(calc(100vw + 10%)); }
+  0%   { transform: translateX(-110%); }
+  100% { transform: translateX(calc(100vw + 10%)); }
 }
 @media (prefers-reduced-motion: reduce) {
   #top::after { animation: none; display: none; }
@@ -403,3 +402,15 @@ svg.map .m-geo { fill: #6b7482; }
 @media (prefers-reduced-motion: reduce) { #tabs [role="tab"] { transition: none; } }
 #main > section { scroll-margin-top: 60px; }
 svg.wf .wf-name, svg.wf .wf-val { paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+
+/* ---- header: schematic ETS route on the track (brand context, kept out of the data area) */
+#route { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; padding: 0 16px; pointer-events: none; }
+#route .route-in { position: relative; max-width: 1148px; height: 100%; margin: 0 auto; }
+#route .names b { position: absolute; bottom: 11px; transform: translateX(-50%); font-weight: 600; font-size: 10px; letter-spacing: 0.04em;
+  color: #c6d2e6; white-space: nowrap; }
+#route .names b.start { transform: none; }
+#route .names b.end { transform: translateX(-100%); }
+#route .names b::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #0b2a5b; border: 1.5px solid #c6d2e6; box-sizing: border-box; }
+#route .names b.start::after { left: 0; margin-left: -3.5px; } #route .names b.end::after { left: auto; right: 0; margin-right: -3.5px; }
+@media (max-width: 760px) { #route .names b:not(.start):not(.end) { display: none; } }
+[data-theme="dark"] #route .names b::after { background: #081530; }
