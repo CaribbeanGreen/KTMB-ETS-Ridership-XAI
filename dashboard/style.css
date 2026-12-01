@@ -296,3 +296,20 @@ button:disabled { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 @media (prefers-reduced-motion: reduce) { #tour .hole, #tour .tip { transition: none; } }
 [data-theme="dark"] #help { background: var(--red); color: #fff; border-color: var(--red); }
 [data-theme="dark"] #guide-tour, [data-theme="dark"] #tour .go { background: #2a4f95; border-color: #2a4f95; color: #fff; }
+
+/* ---- DSC651 design pass: peaks as a sorted bar chart, direct line labels on the trend chart */
+#peaks button { display: grid; grid-template-columns: minmax(0, 10.5em) minmax(0, 1fr) auto; grid-template-rows: auto auto;
+  column-gap: 10px; align-items: center; padding: 6px 4px; }
+#peaks .pk-name { grid-column: 1; grid-row: 1; font-weight: 600; line-height: 1.3; }
+#peaks .pk-day { grid-column: 1; grid-row: 2; font-size: 11.5px; line-height: 1.3; color: var(--muted); }
+#peaks .pk-bar { grid-column: 2; grid-row: 1 / 3; height: 12px; background: var(--rule-2); }
+#peaks .pk-bar i { display: block; height: 100%; background: var(--red); }
+#peaks .pk-val { grid-column: 3; grid-row: 1 / 3; font-weight: 600; text-align: right; min-width: 7.5em; }
+#peaks .pk-val small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+svg.chart text.lbl-act { fill: #000000; }
+svg.chart text.lbl-pred { fill: #c8102e; }
+svg.chart text.lbl-norm { fill: #5c6573; }
+[data-theme="dark"] svg.chart text.lbl-act { fill: #f2f5fa; }
+[data-theme="dark"] svg.chart text.lbl-pred { fill: var(--red); }
+[data-theme="dark"] svg.chart text.lbl-norm { fill: #aab3c2; }
+[data-theme="dark"] #peaks .pk-bar { background: #1c2638; }

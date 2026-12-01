@@ -331,7 +331,7 @@
       if (r) pts.push({ i, d, actual: r.actual, pred: r.pred, normal: r.normalSameWeekday });
     }
     if (!pts.length) { box.innerHTML = "<p>No data around this date.</p>"; return; }
-    const W = 720, H = 300, m = { l: 60, r: 14, t: 12, b: 30 };
+    const W = 720, H = 300, m = { l: 60, r: 92, t: 12, b: 30 };   // right margin holds the line names
     const vals = pts.flatMap((p) => (p.actual === null ? [p.pred, p.normal] : [p.actual, p.pred, p.normal]));
     let lo = Math.min(...vals), hi = Math.max(...vals);
     const pad = Math.max((hi - lo) * 0.12, 5);
@@ -370,8 +370,19 @@
     svg += '<path class="normal" d="' + line("normal") + '" fill="none" stroke="#8a93a3" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"></path>';
     svg += '<path d="' + line("actual") + '" fill="none" stroke="#000000" stroke-width="2"></path>';
     svg += '<path d="' + line("pred") + '" fill="none" stroke="#c8102e" stroke-width="2"></path>';
+    // small dots on every predicted day: a second cue besides colour, so red and black stay apart for colour-blind users
+    pts.forEach((p) => { svg += '<circle class="pdot" cx="' + x(p.i).toFixed(1) + '" cy="' + y(p.pred).toFixed(1) + '" r="2.6" fill="#c8102e"></circle>'; });
     const sel0 = pts.find((p) => p.i === 0);
     if (sel0) svg += '<circle cx="' + x(0) + '" cy="' + y(sel0.pred) + '" r="5" fill="#c8102e"></circle>';
+    // name each line at its right end (direct labels instead of a legend), nudged apart so they never overlap
+    const lastOf = (key) => { for (let j = pts.length - 1; j >= 0; j--) if (pts[j][key] !== null) return pts[j]; return null; };
+    const tags = [["actual", "Actual", "lbl-act"], ["pred", "Predicted", "lbl-pred"], ["normal", "Normal day", "lbl-norm"]]
+      .map(([key, name, cls]) => { const p = lastOf(key); return p && { name, cls, x: x(p.i) + 6, y: y(p[key]) + 4 }; })
+      .filter(Boolean).sort((a, b) => a.y - b.y);
+    for (let j = 1; j < tags.length; j++) tags[j].y = Math.max(tags[j].y, tags[j - 1].y + 17);
+    const over = tags.length ? tags[tags.length - 1].y - (H - m.b) : 0;
+    if (over > 0) tags.forEach((t) => (t.y -= over));
+    tags.forEach((t) => { svg += '<text class="lbl ' + t.cls + '" x="' + t.x.toFixed(1) + '" y="' + t.y.toFixed(1) + '" font-weight="600">' + t.name + "</text>"; });
     const step = (W - m.l - m.r) / 20;
     pts.forEach((p) => {
       svg += '<rect class="hit" data-d="' + p.d + '" x="' + (x(p.i) - step / 2) + '" y="' + m.t + '" width="' + step +
@@ -394,6 +405,12 @@
         (known.length < pts.length ? " The rest are forecasts." : "");
     }
     box.innerHTML = svg + "<p>" + note + "</p>";
+    // the heading states the finding, not just the topic
+    $("trend-title").textContent = known.length
+      ? "Around this date the prediction was off by " +
+        (known.reduce((a, p) => a + Math.abs(p.pred - p.actual), 0) / known.reduce((a, p) => a + p.actual, 0) * 100).toFixed(1) +
+        "% a day"
+      : "Forecast for the three weeks around this date";
 
     box.querySelectorAll(".hit").forEach((rect) => {
       const p = pts.find((q) => q.d === rect.dataset.d);
@@ -409,8 +426,8 @@
     const pool = FC ? rows.filter((r) => r.forecast && r.date >= FC.issued) : rows;
     if (FC) {
       $("peaks-title").textContent = "Biggest upcoming surge in each district";
-      $("peaks-hint").textContent = "From " + shortDate(FC.issued) + " onward, ranked by extra trips above a normal day. " +
-        "Select one to open it.";
+      $("peaks-hint").textContent = "Each district's busiest day from " + shortDate(FC.issued) + " onward. Bar: extra trips " +
+        "above a normal day, longest first. Select one to open it.";
     }
     const ranked = pool.filter((r) => big.has(r.district))
       .map((r) => ({ r, pct: (r.pred / r.normalSameWeekday - 1) * 100, extra: r.pred - r.normalSameWeekday }))
@@ -418,12 +435,18 @@
       .filter((x, i, all) => all.findIndex((y) => y.r.district === x.r.district) === i)   // biggest per district
       .slice(0, 12);
     const ol = $("peaks");
+    const most = ranked.length ? ranked[0].extra : 1;          // bars start at zero and share one scale
     ranked.forEach(({ r, pct, extra }) => {
       const li = document.createElement("li");
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = D.districts[r.district].name.replace("W.P. ", "") + ": +" + fmt(extra) + " trips (+" +
-        pct.toFixed(0) + "%), " + longDate(r.date) + (r.festival ? ", " + r.festival : "");
+      const name = D.districts[r.district].name.replace("W.P. ", "");
+      const day = shortDate(r.date) + (r.festival ? ", " + r.festival : "");
+      b.setAttribute("aria-label", name + ": +" + fmt(extra) + " trips (+" + pct.toFixed(0) + "%) above a normal day, " +
+        longDate(r.date) + (r.festival ? ", " + r.festival : "") + ". Open this day.");
+      b.innerHTML = '<span class="pk-name">' + esc(name) + '</span><span class="pk-day">' + esc(day) + "</span>" +
+        '<span class="pk-bar"><i style="width:' + Math.max(2, extra / most * 100).toFixed(1) + '%"></i></span>' +
+        '<span class="pk-val">+' + fmt(extra) + " <small>(+" + pct.toFixed(0) + "%)</small></span>";
       b.addEventListener("click", () => {
         sel.value = r.district;
         dateIn.value = r.date;
@@ -433,6 +456,10 @@
       li.appendChild(b);
       ol.appendChild(li);
     });
+    if (ranked.length) {                                      // the heading states the finding
+      $("peaks-title").textContent = D.districts[ranked[0].r.district].name.replace("W.P. ", "") +
+        " has the biggest " + (FC ? "upcoming " : "") + "surge: +" + fmt(ranked[0].extra) + " trips on " + shortDate(ranked[0].r.date);
+    }
     return ranked[0];
   }
 
@@ -599,10 +626,10 @@
      "pull it down. The longest bar is the main reason."],
     ["#todo", "6. What to do", "Suggested actions for station and train staff on that day."],
     ["#extra-trend", "7. Three weeks at a glance",
-     "Black line: what really happened. Red line: what the system predicted. Grey dots: a normal day, so the " +
-     "gap above them is the surge. Click any day to open it."],
+     "Black line: what really happened. Red line with dots: what the system predicted. Grey dots: a normal day, " +
+     "so the gap above them is the surge. Each line is named at its right end. Click any day to open it."],
     ["#extra-peaks", "8. Busiest days ahead",
-     "The busiest coming day in each district. Click one to open it."],
+     "The busiest coming day in each district: the longer the bar, the more extra trips. Click one to open it."],
     ["#layer-status", "9. Is it up to date?",
      "Here you see the date of the latest real ridership data and when the forecast was made. " +
      "It updates by itself every morning."],

@@ -7,11 +7,12 @@
   <!-- Structure is plain HTML; all styling is in style.css. Every id is used by app.js, keep them. -->
   <link rel="stylesheet" href="style.css">
   <script>
-    /* light / dark mode: the saved choice wins, otherwise follow the computer's setting; set before first paint */
+    /* light / dark mode: light by default (a light background keeps the eye on the data); dark only when the user
+       chooses it, and the choice is remembered. Set before first paint. */
     (function () {
       var m = "";
       try { m = new URLSearchParams(location.search).get("mode") || localStorage.getItem("ets-mode") || ""; } catch (e) {}
-      if (m !== "dark" && m !== "light") m = (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+      if (m !== "dark" && m !== "light") m = "light";
       document.documentElement.setAttribute("data-theme", m);
     })();
   </script>
@@ -140,7 +141,7 @@
       <h2 id="trend-title">Three weeks around this date</h2>
       <figure>
         <div id="trend"></div>
-        <figcaption><span class="light-only">Black</span><span class="dark-only">White</span>: actual trips. Red: predicted trips. Grey dots: a normal day (same-weekday average of ordinary days). Dashed line: selected date. Click a day to select it.</figcaption>
+        <figcaption>Each line is named at its right end. <span class="light-only">Black</span><span class="dark-only">White</span>: actual trips. Red with dots: predicted trips. Grey dots: a normal day (same-weekday average of ordinary days). Dashed line: selected date. Click a day to select it.</figcaption>
       </figure>
     </section>
 
