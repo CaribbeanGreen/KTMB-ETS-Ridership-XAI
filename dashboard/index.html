@@ -29,11 +29,23 @@
     </div>
   </header>
 
+  <!-- Three views instead of one long page (DSC651 Topic 5 p3-4: divide and conquer; Chapter 5 p7: executive vs analyst) -->
+  <nav id="tabs" aria-label="Views">
+    <div class="tabs-in">
+      <div role="tablist" aria-label="Dashboard views">
+        <button type="button" role="tab" id="tab-day" aria-controls="main" data-tab="day" aria-selected="true">Day forecast</button>
+        <button type="button" role="tab" id="tab-surges" aria-controls="main" data-tab="surges" aria-selected="false" tabindex="-1">Upcoming surges</button>
+        <button type="button" role="tab" id="tab-data" aria-controls="main" data-tab="data" aria-selected="false" tabindex="-1">Data &amp; model</button>
+      </div>
+      <p id="fresh"></p>
+    </div>
+  </nav>
+
   <main id="main">
     <!-- Layout follows report Figure 3.5: 1 status, 2 parameters, 3 output -->
 
     <!-- 1. Input & Processing Layer Status -->
-    <section id="layer-status" aria-labelledby="h-status">
+    <section id="layer-status" data-tab="data" aria-labelledby="h-status" hidden>
       <h2 id="h-status">Input and processing</h2>
       <ul id="sources"></ul>
       <p id="pipe-status">Cleaned &amp; partitioned (80% train / 20% test)</p>
@@ -57,8 +69,9 @@
         <summary>Show update log</summary>
         <pre id="update-log"></pre>
       </details>
-      <details id="status-details">
+      <details id="status-details" open>
         <summary>Data and model details</summary>
+        <p id="pipe-model"></p>
         <p id="pipe-note"></p>
         <p id="update-help">Update forecast fetches today's 16-day weather forecast and takes a few minutes.
           Full data update adds newly published ETS ridership from data.gov.my and observed weather, then
@@ -67,7 +80,7 @@
     </section>
 
     <!-- 2. Forecast Parameters (Admin Input) -->
-    <section id="layer-input" aria-labelledby="h-input">
+    <section id="layer-input" data-tab="day" aria-labelledby="h-input">
       <h2 id="h-input">Forecast parameters</h2>
       <form id="params" onsubmit="return false">
         <p class="field">
@@ -91,7 +104,8 @@
     </section>
 
     <!-- 3. Model Evaluation & Output Layer -->
-    <section id="layer-output" aria-labelledby="h-output">
+    <section id="layer-output" data-tab="day" aria-labelledby="h-output">
+      <p id="crumb" hidden><button type="button" id="crumb-back">&#8249; Back to upcoming surges</button></p>
       <h2 id="h-output" class="sr-only">Prediction</h2>
 
       <div id="readout">
@@ -115,7 +129,7 @@
           <p id="baseline"></p>
           <figure id="shap-figure">
             <div id="factors"></div>
-            <figcaption>TreeSHAP contribution of each condition in trips. Red adds trips, <span class="light-only">black</span><span class="dark-only">grey</span> removes them;
+            <figcaption>Waterfall of TreeSHAP contributions in trips, read from top to bottom: <span class="light-only">navy</span><span class="dark-only">light</span> bars add trips, <span class="light-only">grey</span><span class="dark-only">dark grey</span> bars remove them, and the last row is the prediction (blue);
               the district's normal level plus every bar equals the prediction.</figcaption>
           </figure>
           <p id="factor-total"></p>
@@ -137,18 +151,30 @@
     </section>
 
     <!-- Additional views (beyond Figure 3.5) -->
-    <section id="extra-trend" aria-labelledby="trend-title">
+    <section id="extra-trend" data-tab="day" aria-labelledby="trend-title">
       <h2 id="trend-title">Three weeks around this date</h2>
       <figure>
         <div id="trend"></div>
-        <figcaption>Each line is named at its right end. <span class="light-only">Black</span><span class="dark-only">White</span>: actual trips. Red with dots: predicted trips. Grey dots: a normal day (same-weekday average of ordinary days). Dashed line: selected date. Click a day to select it.</figcaption>
+        <figcaption>Each line is named at its right end. <span class="light-only">Black</span><span class="dark-only">White</span>: actual trips. Blue with dots: predicted trips. Thin grey: a normal day (same-weekday average of ordinary days). Shaded: festive travel period. Vertical rule: selected date. Click a day to select it.</figcaption>
       </figure>
     </section>
 
-    <section id="extra-peaks" aria-labelledby="peaks-title">
+    <section id="extra-peaks" data-tab="surges" aria-labelledby="peaks-title" hidden>
       <h2 id="peaks-title">Biggest predicted surge in each district</h2>
       <p id="peaks-hint">Each district's busiest predicted day, ranked by extra trips above a normal day.</p>
       <ol id="peaks"></ol>
+    </section>
+
+    <section id="extra-map" data-tab="surges" aria-labelledby="map-title" hidden>
+      <h2 id="map-title">Where the upcoming surges are</h2>
+      <figure>
+        <div id="map"></div>
+        <figcaption>Each circle is a district, placed where its ETS stations are; circle area = extra trips above a normal day on its busiest upcoming day. Blue: the largest. Grey line: the ETS route, Padang Besar to Gemas. Map: Natural Earth. Click a circle to open that day.</figcaption>
+      </figure>
+    </section>
+    <section id="about" data-tab="data" aria-labelledby="h-about" hidden>
+      <h2 id="h-about">How accurate is the model?</h2>
+      <p id="about-text"></p>
     </section>
   </main>
 

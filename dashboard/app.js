@@ -136,7 +136,8 @@
     $("sources").appendChild(li);
   });
   if (DS.tuned && DS.params) {
-    $("pipe-status").textContent = "Cleaned & partitioned (80% train / 20% test). Tuned with " + DS.cvFolds +
+    $("pipe-status").textContent = "";
+    $("pipe-model").textContent = "Cleaned & partitioned (80% train / 20% test). Tuned with " + DS.cvFolds +
       "-fold time-series cross-validation inside the 80% training part: " + DS.params.n_trees + " trees, max depth " +
       DS.params.max_depth + ", min samples per leaf " + DS.params.min_samples_leaf + ".";
   }
@@ -211,16 +212,19 @@
     const items = D.temporal.map((f, i) => ({ f, value: r.shap[i] }))
       .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
     const top = items.slice(0, 6);
-    const rest = items.slice(6).reduce((s, it) => s + it.value, 0);
-    const list = top.map((it) => ({ name: describe(it.f, r), value: it.value }));
-    list.push({ name: "Other conditions (" + (items.length - 6) + ")", value: rest });
+    // every number is rounded once, and "Other conditions" takes the rounding remainder, so the bars, the
+    // total and the prediction always add up exactly (normal level + bars = predicted trips)
+    const level = Math.round(r.districtLevel), predR = Math.round(r.pred);
+    const list = top.map((it) => ({ name: describe(it.f, r), value: Math.round(it.value) }));
+    const shown = list.reduce((s, x) => s + x.value, 0);
+    list.push({ name: "Other conditions (" + (items.length - 6) + ")", value: predR - level - shown });
     const up = top.filter((it) => it.value > 0).slice(0, 3).map((it) => describe(it.f, r));
     $("why-lead").textContent = up.length
       ? "Main reasons for extra trips: " + up.join("; ") + "."
       : "No condition on this day adds trips; the prediction sits at or below the district's normal level.";
     $("baseline").textContent = "Normal level for " + dist.name.replace("W.P. ", "") +
       " (set by its population and income): " + fmt(r.districtLevel) + " trips";
-    $("factors").innerHTML = shapChart(list);
+    $("factors").innerHTML = shapChart(list, level, predR, dist.name.replace("W.P. ", ""), widthOf($("factors"), 720));
     const NAMES = { day_of_week: "Day of week", is_weekend: "Weekend", month: "Month", is_public_holiday: "Public holiday",
       is_holiday_eve: "Holiday eve", days_to_festival: "Days to next festival", days_since_festival: "Days since last festival",
       is_festive_period: "Festive period", is_ramadan: "Ramadan", temp_mean_c: "Average temperature", rain_mm: "Rainfall" };
@@ -236,32 +240,60 @@
       addRow("District population", fmt(dist.population_k * 1000), "");
       addRow("Median household income", "RM " + fmt(dist.income), signed(r.districtLevel - r.base) + " (both)");
     }
-    const total = r.shap.reduce((s, v) => s + v, 0);
-    $("factor-total").textContent = fmt(r.districtLevel) + " normal level " + signed(total) +
-      " from today's conditions = " + fmt(r.pred) + " trips predicted";
+    $("factor-total").textContent = fmt(level) + " normal level " + signed(predR - level) +
+      " from this day's conditions = " + fmt(predR) + " trips predicted";
   }
 
-  // ---- TreeSHAP bar chart: inline SVG, red = adds trips, black = removes trips
+  // ---- TreeSHAP waterfall (DSC651 chart chooser: "changes to a total" -> waterfall chart).
+  //      It starts at the district's normal level, each condition moves the running total up (navy) or down (grey),
+  //      and it ends at the prediction (blue, the one accent colour; no red/green, so the reader judges good or bad). Bars float, so no axis is cut off: the length of
+  //      each bar is exactly its number of trips.
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  function shapChart(list) {
-    const W = 720, rowH = 28, labelW = 320, padR = 70, mid = labelW + (W - labelW - padR) / 2;
-    const half = (W - labelW - padR) / 2 - 10;
-    const H = list.length * rowH + 10;
-    const maxAbs = Math.max(...list.map((x) => Math.abs(x.value)), 1);
-    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="TreeSHAP contributions in trips" ' +
-      'font-family="sans-serif" font-size="13">';
-    svg += '<line x1="' + mid + '" x2="' + mid + '" y1="0" y2="' + H + '" stroke="#000000" stroke-width="1"></line>';
-    list.forEach((x, i) => {
-      const yTop = 5 + i * rowH, yMid = yTop + rowH / 2;
-      const w = Math.max(Math.abs(x.value) / maxAbs * half, 1);
-      const up = x.value >= 0;
-      const bx = up ? mid : mid - w;
-      svg += '<text x="0" y="' + (yMid + 4) + '" fill="#000000">' + esc(x.name) + "</text>";
-      svg += '<rect x="' + bx.toFixed(1) + '" y="' + (yTop + 5) + '" width="' + w.toFixed(1) + '" height="' + (rowH - 10) +
-        '" fill="' + (up ? "#c8102e" : "#000000") + '"><title>' + esc(x.name) + ": " + signed(x.value) + " trips</title></rect>";
-      const tx = up ? bx + w + 6 : bx - 6;
-      svg += '<text x="' + tx.toFixed(1) + '" y="' + (yMid + 4) + '" text-anchor="' + (up ? "start" : "end") + '" fill="#000000">' +
-        signed(x.value) + "</text>";
+  // charts are drawn at the width they are shown at, so text stays at its real size on phones and desktops
+  const widthOf = (el, max) => Math.max(300, Math.min(max, Math.floor((el && el.clientWidth) || max)));
+  function shapChart(list, level, pred, place, width) {
+    const W = width || 720, narrow = W < 520;                          // phones: the name sits above its bar
+    const rowH = narrow ? 40 : 28, labelW = narrow ? 0 : 300, padR = narrow ? 56 : 78, top = 24, padL = narrow ? 6 : 0;
+    const rows2 = [{ name: "Normal level for " + place, kind: "start" }]
+      .concat(list.map((x) => ({ name: x.name, value: x.value, kind: "step" })))
+      .concat([{ name: "Predicted trips", kind: "end" }]);
+    const H = top + rows2.length * rowH + 6;
+    let run = level, lo = level, hi = level;
+    list.forEach((x) => { run += x.value; lo = Math.min(lo, run); hi = Math.max(hi, run); });
+    lo = Math.min(lo, pred); hi = Math.max(hi, pred);
+    const span = Math.max(hi - lo, 20);
+    const x0 = labelW + 10 + padL, x1 = W - padR;
+    const X = (v) => x0 + (v - (lo - span * 0.08)) / (span * 1.16) * (x1 - x0);
+    let svg = '<svg class="chart wf" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Waterfall of TreeSHAP contributions in trips, from ' +
+      fmt(level) + " to " + fmt(pred) + '" font-family="sans-serif" font-size="13">';
+    // axis in trips along the top, so every bar can be read against a scale
+    const raw = span * 1.16 / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const tk = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= raw);
+    for (let v = Math.ceil((lo - span * 0.08) / tk) * tk; v <= hi + span * 0.08; v += tk) {
+      svg += '<line class="wf-grid" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + (top - 4) + '" y2="' + (H - 4) + '"></line>';
+      svg += '<text class="wf-tick" x="' + X(v).toFixed(1) + '" y="' + (top - 9) + '" text-anchor="middle">' + fmt(v) + "</text>";
+    }
+    run = level;
+    rows2.forEach((row, i) => {
+      const yTop = top + i * rowH, yMid = narrow ? yTop + 27 : yTop + rowH / 2;
+      svg += '<text class="wf-name' + (row.kind === "step" ? "" : " wf-key") + '" x="0" y="' + (narrow ? yTop + 12 : yMid + 4) + '">' + esc(row.name) + "</text>";
+      if (row.kind === "start" || row.kind === "end") {
+        const v = row.kind === "start" ? level : pred;
+        svg += '<line class="' + (row.kind === "end" ? "wf-end" : "wf-start") + '" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) +
+          '" y1="' + (narrow ? yTop + 18 : yTop + 3) + '" y2="' + (yTop + rowH - 3) + '"></line>';
+        svg += '<text class="wf-val wf-key' + (row.kind === "end" ? " wf-endtxt" : "") + '" x="' + (X(v) + 8).toFixed(1) + '" y="' + (yMid + 4) + '">' + fmt(v) + "</text>";
+        return;
+      }
+      const from = run, to = run + row.value; run = to;
+      const a2 = X(Math.min(from, to)), w = Math.max(Math.abs(X(to) - X(from)), 1.5);
+      const up = row.value >= 0;
+      const bTop = narrow ? yTop + 19 : yTop + 5, bH = narrow ? 16 : rowH - 10;
+      svg += '<rect class="' + (up ? "wf-up" : "wf-down") + '" x="' + a2.toFixed(1) + '" y="' + bTop + '" width="' + w.toFixed(1) + '" height="' + bH +
+        '"><title>' + esc(row.name) + ": " + signed(row.value) + " trips</title></rect>";
+      // thin connector to the next row: the running total carries on from where this bar ends
+      svg += '<line class="wf-link" x1="' + X(to).toFixed(1) + '" x2="' + X(to).toFixed(1) + '" y1="' + (bTop + bH) + '" y2="' + (bTop + rowH) + '"></line>';
+      const tx = up ? a2 + w + 6 : a2 - 6;
+      svg += '<text class="wf-val" x="' + tx.toFixed(1) + '" y="' + (yMid + 4) + '" text-anchor="' + (up ? "start" : "end") + '">' + signed(row.value) + "</text>";
     });
     return svg + "</svg>";
   }
@@ -328,10 +360,10 @@
     for (let i = -10; i <= 10; i++) {
       const d = shiftDate(date, i);
       const r = byKey.get(k + "|" + d);
-      if (r) pts.push({ i, d, actual: r.actual, pred: r.pred, normal: r.normalSameWeekday });
+      if (r) pts.push({ i, d, actual: r.actual, pred: r.pred, normal: r.normalSameWeekday, fest: r.v.is_festive_period ? (r.festival || "Festive") : "" });
     }
     if (!pts.length) { box.innerHTML = "<p>No data around this date.</p>"; return; }
-    const W = 720, H = 300, m = { l: 60, r: 92, t: 12, b: 30 };   // right margin holds the line names
+    const W = widthOf(box, 1080), H = W < 520 ? 260 : 320, m = { l: W < 520 ? 46 : 60, r: W < 520 ? 80 : 96, t: 26, b: 30 };   // right margin holds the line names
     const vals = pts.flatMap((p) => (p.actual === null ? [p.pred, p.normal] : [p.actual, p.pred, p.normal]));
     let lo = Math.min(...vals), hi = Math.max(...vals);
     const pad = Math.max((hi - lo) * 0.12, 5);
@@ -358,22 +390,43 @@
       svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#000000" stroke-opacity="0.15"></line>';
       svg += '<text x="' + (m.l - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + fmt(v) + "</text>";
     }
-    [-10, -5, 0, 5, 10].forEach((i) => {
+    (W < 520 ? [-10, 0, 10] : [-10, -5, 0, 5, 10]).forEach((i) => {
       const d = new Date(shiftDate(date, i) + "T00:00:00");
       const anchor = i === -10 ? "start" : i === 10 ? "end" : "middle";
       svg += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '">' + d.getDate() + " " +
         MONTHS[d.getMonth()].slice(0, 3) + "</text>";
     });
     svg += "</g>";
-    svg += '<line x1="' + x(0) + '" x2="' + x(0) + '" y1="' + m.t + '" y2="' + (H - m.b) + '" stroke="#000000" stroke-width="1" stroke-dasharray="4 4"></line>';
-    // grey dotted: a normal day (same-weekday average of ordinary days), the baseline behind "Compared with a normal day"
-    svg += '<path class="normal" d="' + line("normal") + '" fill="none" stroke="#8a93a3" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"></path>';
+    // festive travel periods as shaded spans on the timeline (DSC651 Topic 3: timeline combined with a span chart)
+    const stepW = (W - m.l - m.r) / 20;
+    let runStart = null;
+    pts.concat([{ i: 99, fest: "" }]).forEach((p, j, all) => {
+      const prev = all[j - 1];
+      if (p.fest && (!prev || prev.fest !== p.fest || p.i !== prev.i + 1)) runStart = p;
+      if (runStart && (!p.fest || p.fest !== runStart.fest || (prev && p.i !== prev.i + 1)) && prev && prev.fest) {
+        const xa = Math.max(m.l, x(runStart.i) - stepW / 2), xb = Math.min(W - m.r, x(prev.i) + stepW / 2);
+        svg += '<rect class="fest" x="' + xa.toFixed(1) + '" y="' + m.t + '" width="' + (xb - xa).toFixed(1) + '" height="' + (H - m.t - m.b) + '"></rect>';
+        svg += '<text class="fest-lbl" x="' + ((xa + xb) / 2).toFixed(1) + '" y="' + (m.t - 8) + '" text-anchor="middle">' + esc(runStart.fest) + " travel period</text>";
+        runStart = p.fest ? p : null;
+      }
+    });
+    // selected date: a thin solid rule (solid lines only, no dashes)
+    svg += '<line class="seldate" x1="' + x(0) + '" x2="' + x(0) + '" y1="' + m.t + '" y2="' + (H - m.b) + '"></line>';
+    // a normal day (same-weekday average of ordinary days): thin, light grey, solid - context, not the story
+    svg += '<path class="normal" d="' + line("normal") + '" fill="none" stroke="#aab2bf" stroke-width="1.5"></path>';
     svg += '<path d="' + line("actual") + '" fill="none" stroke="#000000" stroke-width="2"></path>';
-    svg += '<path d="' + line("pred") + '" fill="none" stroke="#c8102e" stroke-width="2"></path>';
+    svg += '<path class="pline" d="' + line("pred") + '" fill="none" stroke="#1e6fd9" stroke-width="2"></path>';
     // small dots on every predicted day: a second cue besides colour, so red and black stay apart for colour-blind users
-    pts.forEach((p) => { svg += '<circle class="pdot" cx="' + x(p.i).toFixed(1) + '" cy="' + y(p.pred).toFixed(1) + '" r="2.6" fill="#c8102e"></circle>'; });
+    pts.forEach((p) => { svg += '<circle class="pdot" cx="' + x(p.i).toFixed(1) + '" cy="' + y(p.pred).toFixed(1) + '" r="2.6" fill="#1e6fd9"></circle>'; });
+    // annotate the peak, the single most important point (DSC651 Topic 1: read peaks, lows and turning points)
+    const peakKey = pts.some((p) => p.actual !== null) ? "actual" : "pred";
+    const peak = pts.filter((p) => p[peakKey] !== null).reduce((a, p) => (p[peakKey] > a[peakKey] ? p : a));
+    const pd = new Date(peak.d + "T00:00:00");
+    const pTxt = (peakKey === "actual" ? "Peak " : "Forecast peak ") + fmt(peak[peakKey]) + ", " + DAYS[(pd.getDay() + 6) % 7].slice(0, 3) + " " + pd.getDate() + " " + MONTHS[pd.getMonth()].slice(0, 3);
+    const px = Math.min(Math.max(x(peak.i), m.l + 70), W - m.r - 70);
+    svg += '<text class="peak-lbl" x="' + px.toFixed(1) + '" y="' + (y(peak[peakKey]) - 10).toFixed(1) + '" text-anchor="middle">' + pTxt + "</text>";
     const sel0 = pts.find((p) => p.i === 0);
-    if (sel0) svg += '<circle cx="' + x(0) + '" cy="' + y(sel0.pred) + '" r="5" fill="#c8102e"></circle>';
+    if (sel0) svg += '<circle class="psel" cx="' + x(0) + '" cy="' + y(sel0.pred) + '" r="5" fill="#1e6fd9"></circle>';
     // name each line at its right end (direct labels instead of a legend), nudged apart so they never overlap
     const lastOf = (key) => { for (let j = pts.length - 1; j >= 0; j--) if (pts[j][key] !== null) return pts[j]; return null; };
     const tags = [["actual", "Actual", "lbl-act"], ["pred", "Predicted", "lbl-pred"], ["normal", "Normal day", "lbl-norm"]]
@@ -410,7 +463,7 @@
       ? "Around this date the prediction was off by " +
         (known.reduce((a, p) => a + Math.abs(p.pred - p.actual), 0) / known.reduce((a, p) => a + p.actual, 0) * 100).toFixed(1) +
         "% a day"
-      : "Forecast for the three weeks around this date";
+      : "Forecast peaks at " + fmt(peak.pred) + " trips on " + longDate(peak.d);
 
     box.querySelectorAll(".hit").forEach((rect) => {
       const p = pts.find((q) => q.d === rect.dataset.d);
@@ -432,8 +485,9 @@
     const ranked = pool.filter((r) => big.has(r.district))
       .map((r) => ({ r, pct: (r.pred / r.normalSameWeekday - 1) * 100, extra: r.pred - r.normalSameWeekday }))
       .sort((a, b) => b.extra - a.extra)
-      .filter((x, i, all) => all.findIndex((y) => y.r.district === x.r.district) === i)   // biggest per district
-      .slice(0, 12);
+      .filter((x, i, all) => all.findIndex((y) => y.r.district === x.r.district) === i);   // biggest per district
+    renderMap(ranked);
+    ranked.splice(12);
     const ol = $("peaks");
     const most = ranked.length ? ranked[0].extra : 1;          // bars start at zero and share one scale
     ranked.forEach(({ r, pct, extra }) => {
@@ -447,12 +501,7 @@
       b.innerHTML = '<span class="pk-name">' + esc(name) + '</span><span class="pk-day">' + esc(day) + "</span>" +
         '<span class="pk-bar"><i style="width:' + Math.max(2, extra / most * 100).toFixed(1) + '%"></i></span>' +
         '<span class="pk-val">+' + fmt(extra) + " <small>(+" + pct.toFixed(0) + "%)</small></span>";
-      b.addEventListener("click", () => {
-        sel.value = r.district;
-        dateIn.value = r.date;
-        render();
-        $("board").scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      b.addEventListener("click", () => openDay(r.district, r.date));
       li.appendChild(b);
       ol.appendChild(li);
     });
@@ -462,6 +511,123 @@
     }
     return ranked[0];
   }
+
+  // ---- where the surges are: proportional symbol map (DSC651 Topic 3 spatial-temporal; Chapter 5 spatial utility).
+  //      Each circle sits at the mean position of the district's ETS stations; circle AREA = extra trips on the district's
+  //      busiest upcoming day. Grey for all, the blue accent only for the largest, so the eye goes there first.
+  const POS = { "W.P. Kuala Lumpur": [3.140, 101.680], "Petaling": [3.116, 101.565], "Gombak": [3.319, 101.575], "Ulu Selangor": [3.511, 101.638],
+    "Ulu Langat": [2.983, 101.791], "Klang": [3.043, 101.449], "Muallim": [3.756, 101.461], "Batang Padang": [4.082, 101.250], "Kampar": [4.300, 101.154],
+    "Kinta": [4.533, 101.058], "Kuala Kangsar": [4.793, 100.956], "Larut dan Matang": [4.854, 100.740], "Kerian": [5.067, 100.517],
+    "Seberang Perai Selatan": [5.164, 100.478], "Seberang Perai Tengah": [5.363, 100.460], "Seberang Perai Utara": [5.437, 100.433],
+    "Kuala Muda": [5.732, 100.481], "Kota Setar": [6.153, 100.367], "Perlis": [6.546, 100.296], "Seremban": [2.719, 101.941],
+    "Rembau": [2.590, 102.092], "Tampin": [2.583, 102.612], "Alor Gajah": [2.464, 102.226], "Jasin": [2.463, 102.397],
+    "Segamat": [2.403, 102.962], "Kluang": [1.978, 103.344], "Kulai": [1.662, 103.600], "Johor Bahru": [1.500, 103.739] };
+  // Background context (drawn in light grey, DSC651 Modul p47: grey for context; Topic 3 p21 connection map):
+  // land from Natural Earth 1:50m (public domain), clipped and simplified; the ETS line through its stations in order.
+  const LAND = {"Thailand":[[[100.793,6.995],[101.018,6.861],[101.154,6.875],[101.302,6.908],[101.401,6.9],[101.498,6.865],[101.614,6.754],[101.799,6.475],[102.101,6.242],[102.068,6.185],[102.055,6.097],[101.936,5.979],[101.874,5.825],[101.791,5.779],[101.72,5.771],[101.678,5.779],[101.65,5.796],[101.601,5.877],[101.556,5.908],[101.257,5.789],[101.191,5.669],[101.114,5.637],[100.982,5.771],[100.993,5.846],[101.076,5.956],[101.087,6.034],[101.076,6.166],[101.054,6.243],[100.989,6.258],[100.874,6.245],[100.817,6.332],[100.794,6.426],[100.754,6.46],[100.716,6.481],[100.629,6.448],[100.345,6.55],[100.261,6.683],[100.217,6.687],[100.177,6.672],[100.119,6.442],[99.869,6.75],[99.75,6.837],[99.75,7.0],[100.793,6.995]]],"Singapore":[[[103.82,1.265],[103.65,1.326],[103.705,1.423],[103.818,1.447],[103.961,1.392],[103.996,1.365],[103.97,1.331],[103.82,1.265]]],"Malaysia":[[[100.138,6.489],[100.161,6.642],[100.177,6.672],[100.217,6.687],[100.261,6.683],[100.345,6.55],[100.629,6.448],[100.716,6.481],[100.754,6.46],[100.794,6.426],[100.817,6.332],[100.874,6.245],[100.989,6.258],[101.054,6.243],[101.076,6.166],[101.087,6.034],[101.076,5.956],[100.993,5.846],[100.982,5.771],[101.114,5.637],[101.191,5.669],[101.257,5.789],[101.556,5.908],[101.601,5.877],[101.65,5.796],[101.678,5.779],[101.72,5.771],[101.791,5.779],[101.874,5.825],[101.936,5.979],[102.055,6.097],[102.068,6.185],[102.101,6.242],[102.274,6.203],[102.34,6.172],[102.534,5.863],[102.79,5.645],[102.899,5.564],[102.982,5.525],[103.097,5.408],[103.197,5.262],[103.416,4.85],[103.454,4.669],[103.469,4.393],[103.421,3.977],[103.362,3.769],[103.373,3.671],[103.454,3.521],[103.429,3.379],[103.445,3.261],[103.439,2.933],[103.485,2.837],[103.537,2.775],[103.812,2.58],[103.832,2.508],[103.968,2.261],[104.219,1.723],[104.288,1.481],[104.28,1.416],[104.25,1.389],[104.176,1.365],[104.115,1.412],[104.094,1.446],[104.101,1.488],[104.076,1.53],[103.981,1.624],[103.992,1.455],[103.915,1.447],[103.817,1.477],[103.695,1.45],[103.55,1.333],[103.48,1.329],[103.4,1.498],[103.357,1.546],[102.897,1.792],[102.727,1.856],[102.548,2.042],[102.146,2.248],[101.89,2.449],[101.781,2.574],[101.52,2.684],[101.407,2.813],[101.351,2.839],[101.296,2.885],[101.354,3.011],[101.3,3.253],[101.115,3.472],[101.025,3.625],[100.851,3.777],[100.715,3.966],[100.796,4.023],[100.76,4.097],[100.661,4.226],[100.615,4.373],[100.615,4.652],[100.473,5.044],[100.353,5.588],[100.374,5.778],[100.343,5.984],[100.263,6.183],[100.158,6.324],[100.119,6.442],[100.138,6.489]],[[104.173,2.721],[104.147,2.728],[104.129,2.767],[104.185,2.872],[104.223,2.774],[104.222,2.732],[104.173,2.721]],[[100.264,5.267],[100.191,5.283],[100.204,5.447],[100.246,5.468],[100.31,5.438],[100.339,5.41],[100.289,5.295],[100.264,5.267]],[[99.919,6.359],[99.866,6.297],[99.823,6.313],[99.783,6.272],[99.75,6.265],[99.75,6.41],[99.848,6.466],[99.919,6.359]],[[101.268,2.97],[101.274,3.033],[101.311,3.067],[101.328,3.048],[101.319,2.988],[101.268,2.97]]]};
+  const LINE = [[6.662,100.321],[6.43,100.27],[6.185,100.365],[6.121,100.368],[5.817,100.475],[5.647,100.487],[5.48,100.499],[5.363,100.46],[5.164,100.478],[5.125,100.493],[5.01,100.542],[4.854,100.74],[4.783,100.857],[4.773,100.942],[4.823,101.069],[4.597,101.074],[4.469,101.041],[4.3,101.154],[4.172,101.188],[3.992,101.312],[3.8262,101.404],[3.6853,101.5186],[3.554,101.639],[3.4686,101.6378],[3.319,101.575],[3.2064,101.5806],[3.2087,101.6285],[3.1395,101.6936],[3.134,101.6865],[3.0763,101.711],[2.9833,101.7906],[2.719,101.941],[2.59,102.092],[2.464,102.226],[2.463,102.397],[2.583,102.612]];
+  const SPUR = [[5.363,100.46],[5.394,100.366]];
+  let lastRanked = null;
+  function renderMap(all) {
+    lastRanked = all;
+    const box = $("map");
+    if (!box) return;
+    const pts = all.filter((x) => POS[D.districts[x.r.district].name] && x.extra > 0);
+    if (!pts.length) { box.innerHTML = ""; return; }
+    const latLo = 1.2, latHi = 7.0, lonLo = 99.75, lonHi = 104.5;       // same box the land was clipped to
+    const W = widthOf(box, 680), narrow = W < 520;                       // phones: full-width map, names are in the bar chart above
+    const k = narrow ? (W - 40) / (lonHi - lonLo) : 62, ox = narrow ? 30 : 80, H = Math.round((latHi - latLo) * k);
+    const X = (lon) => ox + (lon - lonLo) * k, Y = (lat) => (latHi - lat) * k;
+    const path = (ring) => ring.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("") + "Z";
+    const line = (l) => l.map((p, i) => (i ? "L" : "M") + X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join("");
+    const most = Math.max(...pts.map((x) => x.extra));
+    const R = (v) => 4 + 20 * Math.sqrt(v / most);                     // area, not radius, is proportional to the value
+    let svg = '<svg class="chart map" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Map of the biggest upcoming surge in each district along the ETS line" ' +
+      'font-family="sans-serif" font-size="12">';
+    svg += '<clipPath id="mapclip"><rect x="' + X(lonLo) + '" y="0" width="' + ((lonHi - lonLo) * k) + '" height="' + H + '"></rect></clipPath><g clip-path="url(#mapclip)">';
+    LAND.Thailand.forEach((r) => { svg += '<path class="m-land m-th" d="' + path(r) + '"></path>'; });
+    LAND.Malaysia.concat(LAND.Singapore || []).forEach((r) => { svg += '<path class="m-land" d="' + path(r) + '"></path>'; });
+    svg += '<path class="m-rail" d="' + line(LINE) + '"></path><path class="m-rail" d="' + line(SPUR) + '"></path></g>';
+    svg += '<text class="m-geo" x="' + X(narrow ? 102.2 : 101.2) + '" y="' + Y(6.75) + '">THAILAND</text>';
+    svg += '<text class="m-geo" x="' + X(99.8) + '" y="' + Y(3.3) + '">Strait of</text><text class="m-geo" x="' + X(99.8) + '" y="' + (Y(3.3) + 13) + '">Malacca</text>';
+    const pb = pts.find((x) => D.districts[x.r.district].name === "Perlis");          // keep the end label clear of the Perlis circle
+    const pbR = (pb ? R(pb.extra) : 0) + 8;
+    svg += '<text class="m-sub" x="' + (X(LINE[0][1]) + (narrow ? pbR : -pbR)).toFixed(1) + '" y="' + (Y(LINE[0][0]) + 4).toFixed(1) + '" text-anchor="' + (narrow ? "start" : "end") + '">Padang Besar</text>';
+    const g = LINE[LINE.length - 1];
+    svg += '<text class="m-sub" x="' + (X(g[1]) + 14).toFixed(1) + '" y="' + (Y(g[0]) + 18).toFixed(1) + '">Gemas</text>';
+    const order = pts.slice().sort((a, b) => b.extra - a.extra);
+    order.slice().reverse().forEach((x) => {                           // small circles drawn last stay clickable
+      const p = POS[D.districts[x.r.district].name];
+      svg += '<circle class="m-dot' + (x === order[0] ? " m-top" : "") + '" data-k="' + x.r.district + '" data-d="' + x.r.date + '" cx="' + X(p[1]).toFixed(1) +
+        '" cy="' + Y(p[0]).toFixed(1) + '" r="' + R(x.extra).toFixed(1) + '"><title>' + esc(D.districts[x.r.district].name.replace("W.P. ", "")) +
+        ": +" + fmt(x.extra) + " trips on " + shortDate(x.r.date) + (x.r.festival ? ", " + esc(x.r.festival) : "") + " (click to open)</title></circle>";
+    });
+    // label the five largest directly, to the side, with a leader line
+    const lab = order.slice(0, narrow ? 1 : 5).map((x) => { const p = POS[D.districts[x.r.district].name]; return { x, cx: X(p[1]), cy: Y(p[0]), y: Y(p[0]) + 4 }; })
+      .sort((a, b) => a.y - b.y);
+    for (let j = 1; j < lab.length; j++) lab[j].y = Math.max(lab[j].y, lab[j - 1].y + 32);
+    lab.forEach((l) => {
+      const tx = narrow ? Math.min(l.cx + R(l.x.extra) + 14, W - 130) : W - 235;
+      svg += '<line class="m-lead" x1="' + (l.cx + R(l.x.extra) + 2).toFixed(1) + '" y1="' + l.cy.toFixed(1) + '" x2="' + (tx - 6) + '" y2="' + (l.y - 4).toFixed(1) + '"></line>';
+      svg += '<text class="m-lbl' + (l.x === order[0] ? " m-lbl-top" : "") + '" x="' + tx + '" y="' + l.y.toFixed(1) + '">' + esc(D.districts[l.x.r.district].name.replace("W.P. ", "")) +
+        " +" + fmt(l.x.extra) + "</text>";
+      svg += '<text class="m-sub" x="' + tx + '" y="' + (l.y + 14).toFixed(1) + '">' + shortDate(l.x.r.date) + (l.x.r.festival ? ", " + esc(l.x.r.festival) : "") + "</text>";
+    });
+    // size key: two reference circles, so the reader can judge an area (DSC651 Modul p48: explain what size encodes)
+    const nice = (v) => { const m = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 5, 10].map((q) => q * m).filter((q) => q <= v).pop(); };
+    const big = nice(most), small = nice(most / 8);
+    const kx = narrow ? 8 : W - 235, ky = H - 22;
+    svg += '<text class="m-sub" x="' + kx + '" y="' + (ky - 2 * R(big) - 10).toFixed(1) + '">Circle area = extra trips</text>';
+    [[big, 0], [small, 2 * R(big) + 34]].forEach(([v, dx]) => {
+      svg += '<circle class="m-key" cx="' + (kx + R(big) + dx).toFixed(1) + '" cy="' + (ky - R(v)).toFixed(1) + '" r="' + R(v).toFixed(1) + '"></circle>';
+      svg += '<text class="m-sub" x="' + (kx + R(big) + dx).toFixed(1) + '" y="' + (ky + 14) + '" text-anchor="middle">+' + fmt(v) + "</text>";
+    });
+    box.innerHTML = svg + "</svg>";
+    box.querySelectorAll("circle.m-dot").forEach((c) => c.addEventListener("click", () => openDay(c.dataset.k, c.dataset.d)));
+    // the title says what the map adds to the bar chart: WHERE the big surges are (not which is biggest again)
+    const KLLAT = POS["W.P. Kuala Lumpur"][0];
+    const top5 = order.slice(0, 5), north = top5.filter((x) => POS[D.districts[x.r.district].name][0] > KLLAT + 0.15).length;
+    const WORD = ["None", "One", "Two", "Three", "Four", "Five"];
+    $("map-title").textContent = WORD[north] + " of the " + (top5.length === 5 ? "five" : WORD[top5.length].toLowerCase()) +
+      " largest surges " + (north === 1 ? "is" : "are") + " north of Kuala Lumpur";
+  }
+
+  // ---- views (tabs). Keyboard: arrows move between tabs (WAI-ARIA tabs pattern). The view is kept in the URL hash.
+  const TABS = ["day", "surges", "data"];
+  function showTab(name, focus) {
+    if (!TABS.includes(name)) name = "day";
+    document.querySelectorAll("#main > section[data-tab]").forEach((s) => (s.hidden = s.dataset.tab !== name));
+    document.querySelectorAll('#tabs [role="tab"]').forEach((b) => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+    });
+    document.body.dataset.view = name;
+    try { history.replaceState(null, "", name === "day" ? location.pathname + location.search : "#" + name); } catch (e) { /* file:// */ }
+    if (name !== "day") $("crumb").hidden = true;
+    if (name === "day" && dateIn.value) render();
+    if (name === "surges" && lastRanked) renderMap(lastRanked);
+  }
+  let rsz = 0, lastW = innerWidth;
+  addEventListener("resize", () => {
+    if (innerWidth === lastW) return; lastW = innerWidth;            // ignore height-only changes (phone toolbars)
+    clearTimeout(rsz); rsz = setTimeout(() => showTab(document.body.dataset.view || "day"), 150);
+  });
+  window.ETS_TAB = showTab;
+  document.querySelectorAll('#tabs [role="tab"]').forEach((b, i, all) => {
+    b.addEventListener("click", () => { showTab(b.dataset.tab); scrollTo({ top: 0 }); });
+    b.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (d) { e.preventDefault(); showTab(all[(i + d + all.length) % all.length].dataset.tab, true); }
+    });
+  });
+  // opening a day from the surges view: switch view, and offer the way back
+  function openDay(k, date) {
+    sel.value = k; dateIn.value = date;
+    showTab("day"); render(); $("crumb").hidden = false;
+    $("layer-output").scrollIntoView({ behavior: "smooth", block: "start" });   // scroll-margin keeps it below the sticky tabs
+  }
+  $("crumb-back").addEventListener("click", () => { showTab("surges"); scrollTo({ top: 0 }); });
 
   // ---- wire up
   const predictBtn = $("predict");
@@ -478,14 +644,17 @@
   sel.value = first ? first.r.district : kl;
   dateIn.value = first ? first.r.date : minDate;
   render();
+  showTab((location.hash || "").slice(1));
 
   const M = D.metrics;
-  $("footer").textContent = "Model: Random Forest (" + (DS.trees || 100) + " trees) implemented in NumPy, trained on ETS ridership from " +
+  $("about-text").textContent = "Model: Random Forest (" + (DS.trees || 100) + " trees) implemented in NumPy, trained on ETS ridership from " +
     "2023 to 2025 with weather, public holidays, festivals and DOSM district data. Explanations: TreeSHAP. " +
-    "On the unseen 2026 data the network daily R² is " + M.network_r2 + " and the festive-day error is " +
+    "On the 2026 validation data the network daily R² is " + M.network_r2 + " and the festive-day error is " +
     M.festive_mape + "%, against " + M.naive_festive_mape + "% for a simple same-weekday average. From May 2026 it ran " +
     "about 12% below actual demand as ridership grew, so treat forecasts as a conservative estimate. Data prepared " +
     D.generated + (FC ? "; forecast issued " + FC.generated : "") + ".";
+  $("footer").textContent = "KTMB ETS Surge Predictor. Ridership: data.gov.my (KTMB). Weather: Open-Meteo. District data: DOSM. Map: Natural Earth. " +
+    "Final Year Project, Muhammad Aiman bin Jamaluddin, FSKM UiTM.";
 
   // ---- light / dark mode (styling in style.css under [data-theme="dark"]; the choice is remembered per browser)
   const modeBtn = $("mode");
@@ -508,6 +677,13 @@
   const U = { status: $("update-status"), prompt: $("update-prompt"), progress: $("update-progress"),
     log: $("update-log"), fc: $("update-forecast"), full: $("update-full") };
   const setButtons = (on) => { U.fc.disabled = !on; U.full.disabled = !on; };
+  // the data date is context every view needs (DSC651 Topic 2 p6: time period and sources build trust)
+  function showFresh(stale) {
+    const f = $("fresh");
+    f.innerHTML = "Actual data to <b>" + shortDate(lastActual) + "</b>" + (FC ? " &middot; forecast issued <b>" + shortDate(FC.issued) + "</b>" : "") +
+      (stale ? ' &middot; <button type="button" class="linkish" id="fresh-go">Out of date: update it</button>' : "");
+    const go = $("fresh-go"); if (go) go.addEventListener("click", () => window.ETS_TAB("data", true));
+  }
   function showStatus(st) {
     const s = st.state || {};
     U.status.textContent = "Actual data to " + shortDate(lastActual) + ". " +
@@ -523,10 +699,12 @@
         (FC ? "Forecast issued " + shortDate(FC.issued) + ". " : "") +
         (sc ? "Updates automatically: weather forecast every day at " + sc.forecast +
           ", new ridership data on day " + sc.full_day + " of each month." : "");
+      showFresh(false);
       return;
     }
     const stale = !FC || FC.issued < st.today;
     U.prompt.hidden = !(stale && !st.job.running);
+    showFresh(stale && !st.job.running);
     if (stale) {
       U.prompt.textContent = FC ? "The forecast is from " + shortDate(FC.issued) + ". Update it for today's weather."
         : "No forecast yet. Run Update forecast.";
@@ -619,20 +797,22 @@
     ["#predict", "3. Press Predict", "The answer appears below."],
     ["#board", "4. Read the answer",
      "<b>Predicted trips</b>: how many trips the system expects that day. <b>Compared with a normal day</b>: " +
-     "how much busier or quieter than usual. <b>Status</b> turns red when a surge is expected. " +
+     "how much busier or quieter than usual. <b>Status</b> is filled in blue when a surge is expected. " +
      "<b>Actual trips</b> shows the real number once the day has passed."],
     ["#why", "5. See why",
-     "Each bar is one reason. <b>Red</b> bars push the number up (for example a public holiday), dark bars " +
-     "pull it down. The longest bar is the main reason."],
+     "Read it from top to bottom: it starts at the district's normal level, each bar is one reason that adds trips " +
+     "(<b>navy</b>, for example a public holiday) or removes them (<b>grey</b>), and it ends at the prediction. The longest bar is the main reason."],
     ["#todo", "6. What to do", "Suggested actions for station and train staff on that day."],
     ["#extra-trend", "7. Three weeks at a glance",
-     "Black line: what really happened. Red line with dots: what the system predicted. Grey dots: a normal day, " +
-     "so the gap above them is the surge. Each line is named at its right end. Click any day to open it."],
+     "Black line: what really happened. Blue line with dots: what the system predicted. Thin grey line: a normal day, " +
+     "so the gap above it is the surge. Shaded: festive travel period. Each line is named at its right end. Click any day to open it."],
     ["#extra-peaks", "8. Busiest days ahead",
-     "The busiest coming day in each district: the longer the bar, the more extra trips. Click one to open it."],
-    ["#layer-status", "9. Is it up to date?",
-     "Here you see the date of the latest real ridership data and when the forecast was made. " +
-     "It updates by itself every morning."],
+     "The Upcoming surges tab: the busiest coming day in each district. The longer the bar, the more extra trips. Click one to open it.", "surges"],
+    ["#extra-map", "9. Where on the line",
+     "The same surges on a map of the ETS line: a bigger circle means more extra trips. Click a circle to open that day.", "surges"],
+    ["#layer-status", "10. Is it up to date?",
+     "The Data & model tab shows the date of the latest real ridership data and when the forecast was made. " +
+     "It updates by itself every morning; the date is also shown beside the tabs.", "data"],
   ];
 
   function tour() {
@@ -678,7 +858,8 @@
       else if (e.key === "ArrowLeft" && i > 0) { i--; show(); }
     };
     const show = () => {
-      const [sel, title, text] = steps[i], last = i === steps.length - 1;
+      const [sel, title, text, view] = steps[i], last = i === steps.length - 1;
+      if (window.ETS_TAB) window.ETS_TAB(view || "day");
       tip.innerHTML = '<p class="n">STEP ' + (i + 1) + " OF " + steps.length + "</p><h4>" + title + "</h4><p>" + text + "</p>" +
         '<p class="row">' + (last ? "" : '<button type="button" class="skip">Skip tour</button>') +
         (i ? '<button type="button" class="back">Back</button>' : "") +
