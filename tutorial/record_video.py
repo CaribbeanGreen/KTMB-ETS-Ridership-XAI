@@ -21,8 +21,9 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "dashboard" / "tutorial"
-URL = "http://localhost:8811/index.html?notour&mode=light"
-CHROME = shutil.which("google-chrome") or shutil.which("chrome") or shutil.which("msedge")
+URL = "http://localhost:8811/index.html?notour&mode=light&lang=en"
+CHROME = (shutil.which("google-chrome") or shutil.which("chrome") or shutil.which("msedge")
+          or next((p for p in ["C:/Program Files/Google/Chrome/Application/chrome.exe"] if Path(p).exists()), None))
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 W, H, FPS = 1280, 720, 30
 DISTRICT = "Kota Setar"          # example only; the testing tasks use Kinta and Kuala Lumpur
@@ -304,7 +305,7 @@ def main():
         browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
         pg = browser.new_page(viewport={"width": W, "height": H})
         # the hosted site runs in public mode (automatic updates, no buttons); show the same status line here
-        status = {"server": True, "today": "2026-10-22", "public": True, "state": {},
+        status = {"server": True, "today": time.strftime("%Y-%m-%d"), "public": True, "state": {},
                   "schedule": {"forecast": "06:00", "full_day": 1, "full": "03:00"},
                   "job": {"name": None, "running": False, "lines": []}, "jobs": {}}
         pg.route("**/api/status*", lambda route: route.fulfill(json=status))
