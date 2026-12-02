@@ -136,6 +136,24 @@ already uses it). Keep its window open while you use it.
 - Selection: lowest mean validation network MAPE. Results: `data/processed/model/tuning_results.csv`, `tuning_folds.csv`, `fig_tuning.png`.
 - The chosen setting is saved to `models/best_params.json` and reused by 06 and 07.
 
+## 2026 level correction (branch drift-fix-2026)
+
+2026 demand rose above anything in 2023-2025, so the frozen model under-predicts 2026 by 11-14% a month from
+May (concept drift, report 4.5.2). The dashboard and the forecast therefore use a **level correction** by
+default: one extra input, `demand_period` (0 before 2026, 1 from 2026; `FEATURES_B` in `ets_features.py`),
+with models retrained on data published `PUBLISH_LAG_DAYS` (45) days earlier. Its TreeSHAP contribution is
+the **"Recent demand level"** bar in the waterfall, so the explanation still adds up to the prediction.
+
+- `06_prepare_dashboard.py`: one model per 2026 month (`models/rf_b_<month>.npz`), trained on rows dated at
+  least 45 days before the month; results in `data/processed/holdout/holdout_b_*`. The frozen evaluation
+  (`holdout_metrics.json`, `holdout_predictions.csv`, `fig_monthly_bias.png`) is still written from the
+  frozen model and does not change.
+- `07_forecast.py`: the forecast model gets the same input (`models/rf_forecast_b.npz`).
+- `--frozen` on either script reproduces the dashboard and forecast without the correction.
+- The study behind the choice (diagnosis, a recent-level factor, walk-forward retraining with and without the
+  new input, scored 1 Feb to 15 Oct 2026) is in `drift_0*.py` and `data/processed/drift/` (`comparison.md`):
+  network MAPE 11.63% -> 8.36%, still about 6% below actual from May to October.
+
 ## Forecast mode (07_forecast.py)
 
 The model never uses past ridership as an input, so it can predict any date once that date's weather is known:
@@ -194,6 +212,7 @@ ets_treeshap.py            TreeSHAP (path-dependent, vectorised) + exact Shapley
 05_explain.py              explanation outputs for Chapter 4.7 -> data/processed/shap/
 06_prepare_dashboard.py    final model (models/rf_final.npz), holdout results (data/processed/holdout/), dashboard/data.js
 07_forecast.py             forecast model (models/rf_forecast.npz), future predictions (data/processed/forecast/), dashboard/forecast.js
+ets_drift.py, drift_0*.py  2026 drift study (diagnosis, Option A level factor, walk-forward, comparison) -> data/processed/drift/
 08_archive_score.py        dated archive of every forecast + forward-test scores (data/processed/forecast/archive, forecast_scores.csv)
 dashboard/                 prediction dashboard: index.html + style.css + app.js (hand-written, no framework)
 models/rf_model.npz        trained model

@@ -18,6 +18,11 @@
     "September", "October", "November", "December"];
   const fmt = (n) => Math.round(n).toLocaleString("en-MY");
   const signed = (n) => (n >= 0 ? "+" : "−") + fmt(Math.abs(n));
+  // level correction for the 2026 demand rise (absent when 06/07 ran with --frozen)
+  const LC = D.levelCorrection || (FC && FC.levelCorrection) || null;
+  const LEVEL_NAME = (LC && LC.label) || "Recent demand level";
+  const LEVEL_START = (LC && LC.periodStart) || "2026-01-01";
+  const monthName = (ym) => MONTHS[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4);
 
   // ---- index rows: key "district|date" -> row object
   const F = D.rowFields;
@@ -27,7 +32,7 @@
     F.forEach((k, i) => (o[k] = r[i]));
     o.v = {};
     V.forEach((k, i) => (o.v[k] = o.values[i]));
-    o.base = D.baseValue;
+    if (typeof o.base !== "number") o.base = D.baseValue;   // level-corrected rows carry their month model's base
     o.forecast = false;
     return o;
   });
@@ -216,6 +221,9 @@
     // total and the prediction always add up exactly (normal level + bars = predicted trips)
     const level = Math.round(r.districtLevel), predR = Math.round(r.pred);
     const list = top.map((it) => ({ name: describe(it.f, r), value: Math.round(it.value) }));
+    // level correction (06/07 without --frozen): the demand-period contribution is always its own bar,
+    // first after the normal level, and never folded into "Other conditions"
+    if (typeof r.level === "number") list.unshift({ name: LEVEL_NAME, value: Math.round(r.level) });
     const shown = list.reduce((s, x) => s + x.value, 0);
     list.push({ name: "Other conditions (" + (items.length - 6) + ")", value: predR - level - shown });
     const up = top.filter((it) => it.value > 0).slice(0, 3).map((it) => describe(it.f, r));
@@ -235,6 +243,10 @@
       [a, b, c].forEach((t) => { const td = document.createElement("td"); td.textContent = t; tr.appendChild(td); });
       tb.appendChild(tr);
     };
+    if (typeof r.level === "number") {
+      addRow(LEVEL_NAME, r.date >= LEVEL_START ? "Demand period from " + shortDate(LEVEL_START) : "Before " + shortDate(LEVEL_START),
+        signed(r.level));
+    }
     D.temporal.forEach((f, i) => addRow(NAMES[f] || f, describe(f, r), signed(r.shap[i])));
     if (dist.population_k !== undefined) {
       addRow("District population", fmt(dist.population_k * 1000), "");
@@ -651,7 +663,14 @@
     "2023 to 2025 with weather, public holidays, festivals and DOSM district data. Explanations: TreeSHAP. " +
     "On the 2026 validation data the network daily R² is " + M.network_r2 + " and the festive-day error is " +
     M.festive_mape + "%, against " + M.naive_festive_mape + "% for a simple same-weekday average. From May 2026 it ran " +
-    "about 12% below actual demand as ridership grew, so treat forecasts as a conservative estimate. Data prepared " +
+    "about 12% below actual demand as ridership grew. " +
+    (D.levelCorrection
+      ? "The dashboard therefore uses models retrained every month with a “" + LEVEL_NAME + "” input (data published " +
+        D.levelCorrection.lagDays + " days earlier), which lowers the 2026 network error from " + D.levelCorrection.frozen_network_mape +
+        "% to " + D.levelCorrection.network_mape + "%; it still ran " + Math.abs(D.levelCorrection.recent_bias_pct) + "% " +
+        (D.levelCorrection.recent_bias_pct < 0 ? "below" : "above") + " actual demand from " + monthName(D.levelCorrection.recent_months[0]) +
+        " to " + monthName(D.levelCorrection.recent_months[1]) + ", so treat forecasts as a slightly conservative estimate. Data prepared "
+      : "Treat forecasts as a conservative estimate. Data prepared ") +
     D.generated + (FC ? "; forecast issued " + FC.generated : "") + ".";
   $("footer").textContent = "KTMB ETS Surge Predictor. Ridership: data.gov.my (KTMB). Weather: Open-Meteo. District data: DOSM. Map: Natural Earth. " +
     "Final Year Project, Muhammad Aiman bin Jamaluddin, FSKM UiTM.";
@@ -1043,7 +1062,7 @@ document.documentElement.dataset.pv="d31";
        '<div class="tl"><i class="tl-tr" style="left:0;width:'+f(tp[1])+'%">Train '+tp[0].slice(0,4)+' – '+MON[+tp[1].slice(5,7)-1]+' '+tp[1].slice(0,4)+'</i><i class="tl-te" style="left:'+f(te[0])+'%;width:'+(f(te[1])-f(te[0]))+'%">Test</i><i class="tl-fc" style="left:'+f(fc0)+'%;width:'+(100-f(fc0))+'%">Forecast</i></div><div class="tl-x"><span>2023</span><span>2024</span><span>2025</span><span>2026</span></div></div>'+
      '<div class="card dx-acc"><p class="lab">How accurate?</p><div class="r2"><p class="big">'+M.network_r2+'</p><small>R² on daily network trips (0 to 1, higher is better)</small><i><b style="width:'+(M.network_r2*100)+'%"></b></i></div>'+
        '<p class="lab" style="margin-top:14px">Error on festive days (lower is better)</p>'+acc(M.festive_mape,"m","This model")+acc(M.naive_festive_mape,"b","Same-weekday average")+
-       '<p class="cap">Since May 2026 forecasts run about 12% below actual: read them as a conservative estimate.</p></div></div>';}
+       '<p class="cap">'+(D.levelCorrection?'Since May 2026 the 2023–2025 model ran about 12% below actual; with the monthly “'+D.levelCorrection.label+'” correction the error is '+D.levelCorrection.network_mape+'% instead of '+D.levelCorrection.frozen_network_mape+'%, and forecasts still run about '+Math.abs(D.levelCorrection.recent_bias_pct)+'% below actual.':'Since May 2026 forecasts run about 12% below actual: read them as a conservative estimate.')+'</p></div></div>';}
   // ---------- surges view per design ----------
   function kpis(){return '<div class="k27 kx"><div><p class="lab">Surge days ahead</p><p class="big">'+fut.filter(function(r){return r[2]/r[3]-1>=.15}).length+'</p><p class="cap">district-days 15% or more above normal</p></div><div><p class="lab">Busiest day on the line</p><p class="big">'+fmt(tot[busiest].p)+'</p><p class="cap">'+sd(busiest)+'</p></div><div><p class="lab">Extra trips on the busiest day</p><p class="big">+'+fmt(tot[busiest].p-tot[busiest].n)+'</p><p class="cap">whole line, above a normal day</p></div><div><p class="lab">Festive periods ahead</p><p class="big">'+fests.length+'</p><p class="cap">'+(fests.join(' · ')||'none in the forecast')+'</p></div></div>';}
   var S={};

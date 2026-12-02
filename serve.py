@@ -62,7 +62,7 @@ job = {"running": False, "name": None, "step": 0, "steps": 0, "script": None, "s
        "finished": None, "ok": None, "lines": [], "progress": 0.0, "eta": None, "phase": ""}
 
 # typical seconds per step on a normal PC, used for the time estimate until a step reports its own
-TYPICAL = {"01_collect.py": 120, "02_build_dataset.py": 60, "06_prepare_dashboard.py": 240, "07_forecast.py": 600, "08_archive_score.py": 10}
+TYPICAL = {"01_collect.py": 120, "02_build_dataset.py": 60, "06_prepare_dashboard.py": 600, "07_forecast.py": 600, "08_archive_score.py": 10}
 LABEL = {"01_collect.py": "Downloading new ridership and weather", "02_build_dataset.py": "Rebuilding the dataset",
          "06_prepare_dashboard.py": "Explaining the newest past days", "07_forecast.py": "Forecasting",
          "08_archive_score.py": "Archiving and scoring past forecasts"}

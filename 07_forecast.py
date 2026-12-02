@@ -21,9 +21,15 @@ Steps
   4. PREDICT + EXPLAIN: Random Forest prediction and TreeSHAP for every future row.
   5. OUTPUT: data/processed/forecast/forecast.csv and dashboard/forecast.js (read by the dashboard).
 
+Level correction (default; off with --frozen): the forecast model also gets the demand_period input
+(ets_features.FEATURES_B: 0 before 2026, 1 from 2026), so it can tell the higher 2026 demand level from
+2023-2025. Its contribution is the "Recent demand level" bar of the dashboard waterfall. Separate model
+and TreeSHAP cache files (rf_forecast_b.npz, shap_cache_b.npz), so --frozen still reproduces the old forecast.
+
 Run:   python 07_forecast.py                      (about 10-20 minutes; needs internet for the weather)
        python 07_forecast.py --until 2027-01-31   (forecast further ahead)
-       python 07_forecast.py --reuse              (reuse models/rf_forecast.npz, only refresh weather)
+       python 07_forecast.py --reuse              (reuse the saved forecast model, only refresh weather)
+       python 07_forecast.py --frozen             (13 features only, as before the level correction)
 Easiest: start the dashboard with 'Start Dashboard.bat' and press 'Update forecast' (it runs this script).
 A daily update only recomputes TreeSHAP for rows whose weather changed, so it takes a few minutes.
 """
@@ -39,7 +45,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-from ets_features import FEATURES, TARGET, add_ramadan, load_dataset
+from ets_features import FEATURES, FEATURES_B, TARGET, add_demand_period, add_ramadan, load_dataset
 from ets_rf import RandomForest
 from ets_treeshap import forest_shap_cached, model_tag
 
@@ -164,12 +170,17 @@ def main():
     ap.add_argument("--until", help="last date to forecast, YYYY-MM-DD (default: 31 Dec, at least 60 days ahead)")
     ap.add_argument("--reuse", action="store_true", help="reuse models/rf_forecast.npz instead of retraining")
     ap.add_argument("--offline", action="store_true", help="skip Open-Meteo; use monthly averages only")
+    ap.add_argument("--frozen", action="store_true", help="no level correction: the 13 frozen features only")
     args = ap.parse_args()
+    level = not args.frozen
+    feats = FEATURES_B if level else FEATURES
+    model_path = MODEL.with_name("rf_forecast_b.npz") if level else MODEL
+    cache_path = OUT / ("shap_cache_b.npz" if level else "shap_cache.npz")
     params = load_params(MODEL.parent, DEFAULT_PARAMS)
     for p in (OUT, DASH, MODEL.parent):
         p.mkdir(parents=True, exist_ok=True)
 
-    df = load_dataset(DATA)
+    df = add_demand_period(load_dataset(DATA))
     lookup = pd.read_csv(LOOKUP, dtype={"holiday_subdiv": str})
     districts = sorted(df["district"].unique())
     today = today_myt()
@@ -180,20 +191,21 @@ def main():
           f"for {len(districts)} districts (today is {today.date()}).")
 
     # ---- 1. forecast model on all data
-    if args.reuse and MODEL.exists():
-        rf = RandomForest.load(MODEL)
-        print(f"1) Reusing {MODEL.name}")
+    if args.reuse and model_path.exists():
+        rf = RandomForest.load(model_path)
+        print(f"1) Reusing {model_path.name}")
     else:
         print(f"1) Training the forecast model on all {len(df):,} rows "
               f"({df['date'].min().date()} to {df['date'].max().date()}) ...")
         t0 = time.time()
-        rf = RandomForest(**params).fit(df[FEATURES].to_numpy(float), df[TARGET].to_numpy(float),
-                                        FEATURES, verbose=True)
-        rf.save(MODEL)
-        print(f"   done in {time.time() - t0:.0f}s, saved {MODEL.name}")
+        rf = RandomForest(**params).fit(df[feats].to_numpy(float), df[TARGET].to_numpy(float),
+                                        feats, verbose=True)
+        rf.save(model_path)
+        print(f"   done in {time.time() - t0:.0f}s, saved {model_path.name}"
+              + (" (with the demand-period input)" if level else ""))
 
     # ---- 2. future rows with calendar features
-    fut = future_calendar(districts, lookup, start, until)
+    fut = add_demand_period(future_calendar(districts, lookup, start, until))
     latest = df.sort_values("date").groupby("district").last()
     for c in DISTRICT_FEATURES:
         fut[c] = fut["district"].map(latest[c])                # latest DOSM figure carried forward
@@ -208,7 +220,7 @@ def main():
         print(f"   {WX_LABELS[code]}: {n:,} rows")
 
     # ---- 4. predict + explain
-    X = fut[FEATURES].to_numpy(float)
+    X = fut[feats].to_numpy(float)
     fut["pred"] = rf.predict(X)
     print(f"4) TreeSHAP for {len(fut):,} rows (rows unchanged since the last run are reused) ...")
     t0 = time.time()
@@ -218,7 +230,7 @@ def main():
             done = time.time() - t0
             print(f"   tree {t}/{n} for {rows:,} new rows  ({done:.0f}s, about {done / t * (n - t):.0f}s left)", flush=True)
 
-    phi, base, n_new = forest_shap_cached(rf, X, OUT / "shap_cache.npz", model_tag(MODEL), progress)
+    phi, base, n_new = forest_shap_cached(rf, X, cache_path, model_tag(model_path), progress)
     gap = np.abs(base + phi.sum(axis=1) - fut["pred"].to_numpy()).max()
     print(f"   {n_new:,} rows computed, {len(fut) - n_new:,} reused, {time.time() - t0:.0f}s; "
           f"additivity check max error {gap:.1e} trips")
@@ -240,8 +252,8 @@ def main():
     out["weather_source"] = out["wx"].map(dict(enumerate(WX_LABELS)))
     out.drop(columns="wx").round({"pred": 1, "normal": 1, "temp_mean_c": 1, "rain_mm": 1}).to_csv(OUT / "forecast.csv", index=False)
 
-    ti = [FEATURES.index(f) for f in TEMPORAL]
-    di = [FEATURES.index(f) for f in DISTRICT_FEATURES]
+    ti = [feats.index(f) for f in TEMPORAL]
+    di = [feats.index(f) for f in DISTRICT_FEATURES]
     rows = []
     for k, r in enumerate(fut.itertuples(index=False)):
         rows.append([
@@ -254,7 +266,7 @@ def main():
             r.holiday_name if isinstance(r.holiday_name, str) else "",
             FESTIVAL_NAME.get(r.festival, "") if isinstance(r.festival, str) else "",
             int(r.wx),
-        ])
+        ] + ([round(float(phi[k, feats.index("demand_period")]), 1)] if level else []))  # appended: positions never move
     payload = {
         "generated": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M"),
         "issued": today.strftime("%Y-%m-%d"),
@@ -264,9 +276,12 @@ def main():
         "baseValue": round(base, 1),
         "weatherLabels": WX_LABELS,
         "rowFields": ["date", "districtName", "pred", "normalSameWeekday", "districtLevel", "shap", "values",
-                      "holiday", "festival", "wx"],
+                      "holiday", "festival", "wx"] + (["level"] if level else []),
         "rows": rows,
     }
+    if level:
+        payload["levelCorrection"] = {"label": "Recent demand level", "feature": "demand_period",
+                                      "periodStart": "2026-01-01"}
     (DASH / "forecast.js").write_text("window.ETS_FORECAST = " + json.dumps(payload, separators=(",", ":")) + ";\n",
                                       encoding="utf-8")
 

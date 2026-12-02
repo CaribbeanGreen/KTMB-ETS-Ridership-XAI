@@ -28,6 +28,21 @@ FEATURES = [
     "hh_income_median_rm",
 ]
 
+# Level correction for the 2026 concept drift (Option B, branch drift-fix-2026). A SEPARATE list, so the
+# frozen 2023-2025 evaluation (04, 05 and the frozen part of 06) still uses exactly FEATURES.
+#   demand_period = 0 for dates before DEMAND_PERIOD_START, 1 from it: the first month after the
+#   Gemas-Johor Bahru extension opened fully (12 Dec 2025). Set from the service calendar, not from ridership.
+DEMAND_PERIOD_START = "2026-01-01"
+FEATURES_B = FEATURES + ["demand_period"]
+PUBLISH_LAG_DAYS = 45          # KTMB publishes ridership about 45 days late
+
+
+def add_demand_period(df):
+    df = df.copy()
+    df["demand_period"] = (df["date"] >= pd.Timestamp(DEMAND_PERIOD_START)).astype(int)
+    return df
+
+
 LABELS = {
     "day_of_week": "Day of week", "is_weekend": "Weekend", "month": "Month",
     "is_public_holiday": "Public holiday", "is_holiday_eve": "Holiday eve",
@@ -35,6 +50,7 @@ LABELS = {
     "is_festive_period": "Festive period", "is_ramadan": "Ramadan",
     "temp_mean_c": "Mean temperature", "rain_mm": "Rainfall",
     "population_k": "District population", "hh_income_median_rm": "Median household income",
+    "demand_period": "Recent demand level",
 }
 
 
