@@ -784,7 +784,7 @@
   // The video is served from GitHub through the jsDelivr CDN, so it does not use the home server's upload.
   // It is pinned to the commit that added it (jsDelivr can serve an old copy for up to 12 hours under "@main"):
   // after re-rendering the video, commit it and put the new commit id here.
-  const VIDEO = "https://cdn.jsdelivr.net/gh/CaribbeanGreen/KTMB-ETS-Ridership-XAI@4d754c9947a9972ee4ee2beaa4e7ee3ea304fce9/dashboard/tutorial/how-to-use.mp4";
+  const VIDEO = "https://cdn.jsdelivr.net/gh/CaribbeanGreen/KTMB-ETS-Ridership-XAI@9eeaf41f5be094a702af576ebb6a4b282c172ead/dashboard/tutorial/how-to-use.mp4";
   const POSTER = VIDEO.replace(".mp4", ".jpg");
   const DONE_KEY = "ets-tour-done";
 
