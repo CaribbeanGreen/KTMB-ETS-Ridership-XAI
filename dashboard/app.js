@@ -795,24 +795,24 @@
      "Type a date, or use the ‹ › arrows to move one day. Past days also show what really happened; " +
      "future days are forecasts."],
     ["#predict", "3. Press Predict", "The answer appears below."],
-    ["#board", "4. Read the answer",
-     "<b>Predicted trips</b>: how many trips the system expects that day. <b>Compared with a normal day</b>: " +
-     "how much busier or quieter than usual. <b>Status</b> is filled in blue when a surge is expected. " +
-     "<b>Actual trips</b> shows the real number once the day has passed."],
-    ["#why", "5. See why",
-     "Read it from top to bottom: it starts at the district's normal level, each bar is one reason that adds trips " +
+    ["#hx .k27", "4. Read the four numbers",
+     "<b>Predicted trips</b> for that day, how much busier or quieter it is than a <b>normal</b> day of the same week, " +
+     "the <b>demand level</b> (Quieter, Normal, Busier or Surge, filled in blue) and the district's share of the whole line. " +
+     "For a past day the last number is the <b>actual</b> trips instead."],
+    ["#hx .st28", "5. The three-week story",
+     "Blue: predicted trips. Grey: a normal day, so the gap is the surge. Black: what really happened (past days). " +
+     "<b>1</b> marks the chosen day and <b>2</b> the peak. The three boxes below read <b>Context</b>, <b>Insight</b>, <b>Action</b>."],
+    ["#why", "6. See why",
+     "Read it from top to bottom: it starts at the district's base level, each bar is one reason that adds trips " +
      "(<b>navy</b>, for example a public holiday) or removes them (<b>grey</b>), and it ends at the prediction. The longest bar is the main reason."],
-    ["#todo", "6. What to do", "Suggested actions for station and train staff on that day."],
-    ["#extra-trend", "7. Three weeks at a glance",
-     "Black line: what really happened. Blue line with dots: what the system predicted. Thin grey line: a normal day, " +
-     "so the gap above it is the surge. Shaded: festive travel period. Each line is named at its right end. Click any day to open it."],
-    ["#extra-peaks", "8. Busiest days ahead",
-     "The Upcoming surges tab: the busiest coming day in each district. The longer the bar, the more extra trips. Click one to open it.", "surges"],
-    ["#extra-map", "9. Where on the line",
-     "The same surges on a map of the ETS line: a bigger circle means more extra trips. Click a circle to open that day.", "surges"],
-    ["#layer-status", "10. Is it up to date?",
-     "The Data & model tab shows the date of the latest real ridership data and when the forecast was made. " +
-     "It updates by itself every morning; the date is also shown beside the tabs.", "data"],
+    ["#todo", "7. What to do", "Suggested actions for station and train staff on that day."],
+    ["#sx", "8. The whole line ahead",
+     "The Upcoming surges tab: four numbers for the whole ETS line, then one chart of every coming day with the festive peaks numbered.", "surges"],
+    ["#extra-map", "9. Where the surges are",
+     "Each district's busiest coming day as a sorted bar list and on a map of the ETS line: a bigger circle means more extra trips. Click one to open that day.", "surges"],
+    ["#dx", "10. How it works and how accurate it is",
+     "The Data & model tab: how the data becomes a forecast, the four data sources and the accuracy. " +
+     "The date of the latest data is always shown beside the tabs; the forecast updates by itself every morning.", "data"],
   ];
 
   function tour() {
