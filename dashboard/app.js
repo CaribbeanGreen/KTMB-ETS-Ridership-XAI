@@ -1015,7 +1015,7 @@
   // The video is served from GitHub through the jsDelivr CDN, so it does not use the home server's upload.
   // It is pinned to the commit that added it (jsDelivr can serve an old copy for up to 12 hours under "@main"):
   // after re-rendering the video, commit it and put the new commit id here.
-  const VIDEO = "https://cdn.jsdelivr.net/gh/CaribbeanGreen/KTMB-ETS-Ridership-XAI@9eeaf41f5be094a702af576ebb6a4b282c172ead/dashboard/tutorial/how-to-use.mp4";
+  const VIDEO = "https://cdn.jsdelivr.net/gh/CaribbeanGreen/KTMB-ETS-Ridership-XAI@98dcbe7a23e8d08adcda8523c47a188149bafcda/dashboard/tutorial/how-to-use.mp4";
   const POSTER = VIDEO.replace(".mp4", ".jpg");
   const DONE_KEY = "ets-tour-done";
 
@@ -1107,9 +1107,17 @@
       try { localStorage.setItem(DONE_KEY, "1"); } catch (e) { /* storage blocked */ }
       root.remove(); removeEventListener("resize", place); document.removeEventListener("scroll", place, true);
       document.removeEventListener("keydown", keys, true);
+      removeEventListener("wheel", noScroll, { passive: false, capture: true });
+      removeEventListener("touchmove", noScroll, { passive: false, capture: true });
+      document.documentElement.classList.remove("tour-lock");
       $("help").focus();
     };
+    // scroll is locked while the tour is open: only the tour moves the page, so the highlight and the note
+    // always sit on the part they describe (a long note can still scroll inside itself)
+    const noScroll = (e) => { if (!(e.target instanceof Node && tip.contains(e.target))) e.preventDefault(); };
+    const SCROLL_KEYS = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "];
     const keys = (e) => {
+      if (SCROLL_KEYS.includes(e.key) && !(e.target.closest && e.target.closest("button, input, select, textarea"))) e.preventDefault();
       if (e.key === "Escape") finish();
       else if (e.key === "ArrowRight" && i < steps.length - 1) { i++; show(); }
       else if (e.key === "ArrowLeft" && i > 0) { i--; show(); }
@@ -1132,6 +1140,9 @@
     };
     addEventListener("resize", place); document.addEventListener("scroll", place, true);
     document.addEventListener("keydown", keys, true);
+    addEventListener("wheel", noScroll, { passive: false, capture: true });
+    addEventListener("touchmove", noScroll, { passive: false, capture: true });
+    document.documentElement.classList.add("tour-lock");
     show();
   }
 

@@ -705,3 +705,7 @@ select,input[type=date],button{border-radius:2px !important;border-color:var(--i
 #top .lang button:hover{background:rgba(255,255,255,.12) !important}
 #top .lang button[aria-pressed=true]{background:#fff !important;color:var(--navy) !important;cursor:default}
 #top .lang button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+
+/* guided tour: the page cannot be scrolled by hand while the tour is open (the tour scrolls it itself);
+   the gutter stays so the page does not shift sideways when the scrollbar hides */
+html.tour-lock { overflow: hidden; scrollbar-gutter: stable; }
