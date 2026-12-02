@@ -408,6 +408,8 @@
       addRow(T("District population", "Penduduk daerah"), fmt(dist.population_k * 1000), "");
       addRow(T("Median household income", "Pendapatan isi rumah penengah"), "RM " + fmt(dist.income), signed(r.districtLevel - r.base) + T(" (both)", " (kedua-duanya)"));
     }
+    const nIn = tb.children.length;                        // 13 inputs, 14 with the level correction
+    $("features-details").querySelector("summary").textContent = T("All " + nIn + " model inputs for this day", "Semua " + nIn + " input model bagi hari ini");
     $("factor-total").textContent = fmt(level) + T(" normal level ", " paras biasa ") + signed(predR - level) +
       T(" from this day's conditions = ", " daripada keadaan hari ini = ") + fmt(predR) + T(" trips predicted", " perjalanan diramal");
   }
