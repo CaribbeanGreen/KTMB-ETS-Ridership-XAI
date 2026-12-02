@@ -48,6 +48,10 @@ SCHEDULE = PUBLIC and os.environ.get("ETS_SCHEDULE", "1") == "1"
 FORECAST_AT = os.environ.get("ETS_FORECAST_AT", "06:00")   # daily: fresh 16-day weather forecast
 FULL_DAY = int(os.environ.get("ETS_FULL_DAY", "1"))         # monthly: new ridership + retrain forecast model
 FULL_AT = os.environ.get("ETS_FULL_AT", "03:00")
+# Raise this whenever a code change alters how the dashboard data is built (models, features, metrics).
+# A hosted server whose last full update ran on older pipeline code then rebuilds once at the next check,
+# instead of serving old-method results until the monthly run. 2026-12-drift: level correction (FEATURES_B).
+PIPELINE = "2026-12-drift"
 
 JOBS = {
     "forecast": {"label": "Update forecast",
@@ -132,6 +136,8 @@ def run_job(name):
         state = read_state()
         state[name] = now
         state["last"] = now
+        if name == "full":
+            state["pipeline"] = PIPELINE
         state["lastDate"] = date.today().isoformat()
         STATE.write_text(json.dumps(state, indent=2))
     with lock:
@@ -198,8 +204,11 @@ def start_job(name, wait=False):
 
 
 def due_job(now, state):
-    """Which scheduled update is due now, if any. Missed runs (server was off) catch up on the next check."""
+    """Which scheduled update is due now, if any. Missed runs (server was off) catch up on the next check,
+    and so does a full update after the pipeline code changed (PIPELINE)."""
     hhmm, today = now.strftime("%H:%M"), now.date().isoformat()
+    if state.get("pipeline") != PIPELINE:                 # data built by older pipeline code: rebuild now
+        return "full"
     if state.get("full", "")[:7] != today[:7] and (now.day > FULL_DAY or (now.day == FULL_DAY and hhmm >= FULL_AT)):
         return "full"
     if state.get("forecast", "")[:10] != today and hhmm >= FORECAST_AT:
