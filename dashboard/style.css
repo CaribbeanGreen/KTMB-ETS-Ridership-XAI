@@ -697,3 +697,11 @@ select,input[type=date],button{border-radius:2px !important;border-color:var(--i
 .dxg{grid-template-columns:1fr !important} .srcs{grid-template-columns:repeat(4,1fr) !important}
 @media (max-width:760px){.srcs{grid-template-columns:1fr 1fr !important}}
 @media (max-width:760px){.k27{grid-template-columns:1fr 1fr !important} .k27 > div{border-top:1px solid var(--rule)} .k27 > div:nth-child(-n+2){border-top:0} .k27 > div:nth-child(even){border-left:1px solid var(--rule) !important} .k27 .big{font-size:34px !important} h3.ttl{font-size:19px}}
+/* language switch BM | EN in the header, between How to use and Dark mode: one outlined pair, the current language filled white */
+#top .lang{display:inline-flex;border:1px solid rgba(255,255,255,.5);border-radius:2px;overflow:hidden}
+#top .lang button{height:26px;min-width:34px;padding:0 8px;font-size:12px;font-weight:600;letter-spacing:.04em;margin:0;
+  background:transparent !important;color:#fff !important;border:0 !important;border-radius:0 !important}
+#top .lang button + button{border-left:1px solid rgba(255,255,255,.5) !important}
+#top .lang button:hover{background:rgba(255,255,255,.12) !important}
+#top .lang button[aria-pressed=true]{background:#fff !important;color:var(--navy) !important;cursor:default}
+#top .lang button:focus-visible{outline:2px solid #fff;outline-offset:-4px}

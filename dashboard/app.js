@@ -1,26 +1,162 @@
 // ETS ridership surge predictor - hand-written front end (no framework)
 // Reads window.ETS_DATA (06_prepare_dashboard.py: 2026 holdout with actual figures) and, if present,
 // window.ETS_FORECAST (07_forecast.py: future dates, no actual figures yet).
+
+// ---- language: English (default) or Bahasa Melayu. The BM | EN switch in the header stores the choice
+//      (localStorage "ets-lang", or ?lang=ms in the address) and reloads the page in that language.
+//      Every text below is written as T("English", "Melayu"); names that come from the data files
+//      (festivals, holidays, weather and source labels) are translated once here.
 (function () {
   "use strict";
+  let l = "en";
+  try { l = new URLSearchParams(location.search).get("lang") || localStorage.getItem("ets-lang") || "en"; } catch (e) { /* storage blocked */ }
+  const ms = l === "ms";
+  document.documentElement.lang = ms ? "ms" : "en";
+  const T = (en, m) => (ms ? m : en);
+  const FEST = { "Christmas": "Krismas", "Chinese New Year": "Tahun Baharu Cina", "Hari Raya Aidilfitri": "Hari Raya Aidilfitri",
+    "Hari Raya Haji": "Hari Raya Haji", "Deepavali": "Deepavali" };
+  const HOL = { "new year's day": "Hari Tahun Baharu", "birthday of the sultan of negeri sembilan": "Hari Keputeraan Yang di-Pertuan Besar Negeri Sembilan",
+    "isra' and mi'raj": "Israk dan Mikraj", "thaipusam": "Thaipusam", "federal territory day": "Hari Wilayah Persekutuan",
+    "chinese new year": "Tahun Baharu Cina", "beginning of ramadan": "Awal Ramadan",
+    "declaration of independence day": "Hari Pengisytiharan Kemerdekaan", "nuzul al-quran day": "Nuzul al-Quran",
+    "eid al-fitr": "Hari Raya Aidilfitri", "labor day": "Hari Pekerja", "birthday of the raja of perlis": "Hari Keputeraan Raja Perlis",
+    "eid al-adha": "Hari Raya Haji", "vesak day": "Hari Wesak",
+    "birthday of hm yang di-pertuan agong": "Hari Keputeraan Seri Paduka Baginda Yang di-Pertuan Agong",
+    "islamic new year": "Awal Muharram", "birthday of the sultan of kedah": "Hari Keputeraan Sultan Kedah",
+    "george town heritage day": "Hari Warisan George Town", "birthday of the governor of penang": "Hari Jadi Yang di-Pertua Negeri Pulau Pinang",
+    "birthday of the governor of malacca": "Hari Jadi Yang di-Pertua Negeri Melaka", "prophet muhammad's birthday": "Maulidur Rasul",
+    "national day": "Hari Kebangsaan", "malaysia day": "Hari Malaysia", "birthday of the sultan of perak": "Hari Keputeraan Sultan Perak",
+    "diwali": "Deepavali", "birthday of the sultan of selangor": "Hari Keputeraan Sultan Selangor", "christmas day": "Hari Krismas" };
+  const PAREN = { "second day": "Hari Kedua", "third day": "Hari Ketiga", "additional holiday": "cuti tambahan", "observed": "ganti" };
+  const hol = (s) => !ms || !s ? s : s.split("; ").map((one) => {
+    const parts = one.split(" (");
+    const base = parts.shift();
+    return (HOL[base.toLowerCase()] || base) + parts.map((p) => { const k = p.replace(")", ""); return " (" + (PAREN[k.toLowerCase()] || k) + ")"; }).join("");
+  }).join("; ");
+  const fest = (s) => (!ms || !s ? s : FEST[s] || s);
+  const WX = { "Open-Meteo recent weather": "Cuaca terkini Open-Meteo", "Open-Meteo weather forecast": "Ramalan cuaca Open-Meteo",
+    "Monthly average weather (2023-2026)": "Purata cuaca bulanan (2023-2026)" };
+  const SRC = { "KTMB ETS ridership (data.gov.my)": "Data penumpang ETS KTMB (data.gov.my)", "Open-Meteo historical weather": "Cuaca sejarah Open-Meteo",
+    "DOSM population & household income": "Penduduk & pendapatan isi rumah DOSM", "Federal & state public holidays": "Cuti umum persekutuan & negeri" };
+  const I = window.ETS_I18N = {
+    ms, T, hol, fest,
+    DAYS: ms ? ["Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad"]
+      : ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    DAYS3: ms ? ["Isn", "Sel", "Rab", "Kha", "Jum", "Sab", "Ahd"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    MONTHS: ms ? ["Januari", "Februari", "Mac", "April", "Mei", "Jun", "Julai", "Ogos", "September", "Oktober", "November", "Disember"]
+      : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    MON3: ms ? ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogos", "Sep", "Okt", "Nov", "Dis"]
+      : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  };
+  // short date "Wed 23 Dec 2026" / "Rab 23 Dis 2026" from an ISO date
+  I.sdate = (iso) => { const d = new Date(iso + "T00:00:00"); return I.DAYS3[(d.getDay() + 6) % 7] + " " + d.getDate() + " " + I.MON3[d.getMonth()] + " " + d.getFullYear(); };
+
+  // translate the names that arrive in English from data.js / forecast.js (in place, before anything reads them)
+  if (ms) {
+    const fix = (blob, fields) => {
+      if (!blob || !blob.rows) return;
+      const h = fields.indexOf("holiday"), f = fields.indexOf("festival");
+      blob.rows.forEach((r) => { if (h >= 0) r[h] = hol(r[h]); if (f >= 0) r[f] = fest(r[f]); });
+    };
+    const D0 = window.ETS_DATA, F0 = window.ETS_FORECAST;
+    if (D0) {
+      fix(D0, D0.rowFields);
+      if (D0.dataset && D0.dataset.sources) D0.dataset.sources = D0.dataset.sources.map((s) => SRC[s] || s);
+      if (D0.levelCorrection) D0.levelCorrection.label = "Tahap permintaan semasa";
+    }
+    if (F0) {
+      fix(F0, F0.rowFields);
+      if (F0.weatherLabels) F0.weatherLabels = F0.weatherLabels.map((s) => WX[s] || s);
+      if (F0.levelCorrection) F0.levelCorrection.label = "Tahap permintaan semasa";
+    }
+    // fixed text in index.html: [selector, Malay text (HTML allowed), attribute (optional)]
+    [["title", "Peramal Lonjakan ETS KTMB"],
+     ["#top h1", "Peramal Lonjakan ETS KTMB"],
+     ["#top .bar > p:not(.theme-pick)", "Ramalan Random Forest dengan sebab TreeSHAP bagi setiap angka"],
+     ["#help", "&#9654; Cara guna"],
+     ["#tab-day", "Ramalan harian"], ["#tab-surges", "Lonjakan akan datang"], ["#tab-data", "Data &amp; model"],
+     ["#h-status", "Input dan pemprosesan"],
+     ["#pipe-status", "Dibersihkan &amp; dibahagi (80% latihan / 20% ujian)"],
+     ["#update-forecast", "Kemas kini ramalan"],
+     ["#update-forecast", "Mengambil ramalan cuaca 16 hari terkini dan menjalankan semula ramalan. Mengambil masa beberapa minit. Laman yang dihoskan melakukannya secara automatik setiap hari pada 06:00.", "title"],
+     ["#update-full", "Kemas kini data penuh (latih semula model)"],
+     ["#update-full", "Menambah data penumpang ETS dan cuaca sebenar yang baharu diterbitkan, kemudian melatih semula model. Mengambil masa 30 hingga 60 minit. Laman yang dihoskan melakukannya secara automatik pada 1 haribulan setiap bulan pada 03:00.", "title"],
+     ["#update-eta", "menganggar masa"],
+     ["#update-details summary", "Tunjuk log kemas kini"],
+     ["#status-details summary", "Butiran data dan model"],
+     ["#update-help", "Kemas kini ramalan mengambil ramalan cuaca 16 hari terkini dan mengambil masa beberapa minit. Kemas kini data penuh menambah data penumpang ETS terkini dari data.gov.my dan cuaca sebenar, kemudian melatih semula model ramalan; ia mengambil masa 30 hingga 60 minit dan diperlukan kira-kira sebulan sekali."],
+     ["#h-input", "Parameter ramalan"],
+     ["label[for=district]", "Daerah berlepas"], ["label[for=date]", "Tarikh"],
+     ["#prev", "Hari sebelumnya", "aria-label"], ["#next", "Hari berikutnya", "aria-label"],
+     ["#predict", "Ramal"],
+     ["#crumb-back", "&#8249; Kembali ke lonjakan akan datang"],
+     ["#h-output", "Ramalan"],
+     ["#board .kpi-main dt", "Ramalan perjalanan"],
+     ["#b-compare-label", "Berbanding hari biasa"],
+     ["#board .kpi:nth-child(3) dt", "Status"],
+     ["#board .kpi:nth-child(4) dt", "Perjalanan sebenar"],
+     ["#h-why", "Apa yang mendorong ramalan ini"],
+     ["#shap-figure figcaption", "Carta air terjun sumbangan TreeSHAP dalam perjalanan, dibaca dari atas ke bawah: bar <span class=\"light-only\">biru tua</span><span class=\"dark-only\">cerah</span> menambah perjalanan, bar <span class=\"light-only\">kelabu</span><span class=\"dark-only\">kelabu gelap</span> mengurangkannya, dan baris terakhir ialah ramalan (biru); paras biasa daerah ditambah setiap bar sama dengan ramalan."],
+     ["#h-todo", "Tindakan disyorkan"],
+     ["#features-details summary", "Semua input model bagi hari ini"],
+     ["#features thead th:nth-child(1)", "Ciri"], ["#features thead th:nth-child(2)", "Nilai yang digunakan model"],
+     ["#features thead th:nth-child(3)", "Kesan (perjalanan)"],
+     ["#trend-title", "Tiga minggu sekitar tarikh ini"],
+     ["#extra-trend figcaption", "Setiap garisan dinamakan di hujung kanannya. <span class=\"light-only\">Hitam</span><span class=\"dark-only\">Putih</span>: perjalanan sebenar. Biru bertitik: ramalan perjalanan. Kelabu nipis: hari biasa (purata hari sama dalam minggu bagi hari-hari biasa). Berlorek: musim perjalanan perayaan. Garis menegak: tarikh dipilih. Klik satu hari untuk memilihnya."],
+     ["#peaks-title", "Lonjakan ramalan terbesar di setiap daerah"],
+     ["#peaks-hint", "Hari paling sibuk yang diramalkan bagi setiap daerah, disusun mengikut perjalanan tambahan berbanding hari biasa."],
+     ["#map-title", "Di mana lonjakan akan datang"],
+     ["#extra-map figcaption", "Setiap bulatan ialah satu daerah, diletakkan di lokasi stesen ETSnya; luas bulatan = perjalanan tambahan berbanding hari biasa pada hari paling sibuk yang akan datang. Biru: yang terbesar. Garis kelabu: laluan ETS, Padang Besar ke Gemas. Peta: Natural Earth. Klik bulatan untuk membuka hari tersebut."],
+     ["#h-about", "Sejauh mana ketepatan model?"],
+     ["#guide-title", "Cara menggunakan papan pemuka ini"],
+     ["#guide-close", "Tutup", "aria-label"],
+     [".guide-intro", "Tonton video ringkas (kira-kira 1½ minit, dalam Bahasa Inggeris), atau ikuti lawatan berpandu langkah demi langkah di halaman ini."],
+     ["#guide-tour", "Mulakan lawatan berpandu"],
+    ].forEach(([sel, txt, attr]) => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      if (attr) el.setAttribute(attr, txt); else el.innerHTML = txt;
+    });
+  }
+
+  // the switch itself: BM | EN, the current language pressed
+  [["lang-ms", "ms"], ["lang-en", "en"]].forEach(([id, code]) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.setAttribute("aria-pressed", String((code === "ms") === ms));
+    b.addEventListener("click", () => {
+      if ((code === "ms") === ms) return;
+      try { localStorage.setItem("ets-lang", code); } catch (e) { /* storage blocked: the ?lang= address still works */ }
+      try {                                            // keep the chosen district and date across the reload
+        sessionStorage.setItem("ets-keep", JSON.stringify({ k: document.getElementById("district").value, d: document.getElementById("date").value }));
+      } catch (e) { /* storage blocked */ }
+      const u = new URL(location.href);
+      u.searchParams.set("lang", code);
+      location.replace(u.toString());
+    });
+  });
+})();
+
+(function () {
+  "use strict";
+  const I18 = window.ETS_I18N, T = I18.T, MS = I18.ms;
   const D = window.ETS_DATA;
   const FC = window.ETS_FORECAST || null;
   const $ = (id) => document.getElementById(id);
   if (!D) {
-    document.querySelector("main").innerHTML =
-      '<p>No data found. Run <strong>python 06_prepare_dashboard.py</strong> ' +
-      "first; it creates dashboard/data.js next to this page.</p>";
+    document.querySelector("main").innerHTML = T(
+      '<p>No data found. Run <strong>python 06_prepare_dashboard.py</strong> first; it creates dashboard/data.js next to this page.</p>',
+      '<p>Tiada data. Jalankan <strong>python 06_prepare_dashboard.py</strong> dahulu; ia mencipta dashboard/data.js di sebelah halaman ini.</p>');
     return;
   }
 
-  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
-    "September", "October", "November", "December"];
+  const DAYS = I18.DAYS;
+  const MONTHS = I18.MONTHS;
   const fmt = (n) => Math.round(n).toLocaleString("en-MY");
   const signed = (n) => (n >= 0 ? "+" : "−") + fmt(Math.abs(n));
   // level correction for the 2026 demand rise (absent when 06/07 ran with --frozen)
   const LC = D.levelCorrection || (FC && FC.levelCorrection) || null;
-  const LEVEL_NAME = (LC && LC.label) || "Recent demand level";
+  const LEVEL_NAME = (LC && LC.label) || T("Recent demand level", "Tahap permintaan semasa");
   const LEVEL_START = (LC && LC.periodStart) || "2026-01-01";
   const monthName = (ym) => MONTHS[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4);
 
@@ -72,32 +208,32 @@
     const v = r.v;
     switch (feature) {
       case "day_of_week": return DAYS[v.day_of_week];
-      case "is_weekend": return v.is_weekend ? "Weekend" : "Weekday";
+      case "is_weekend": return v.is_weekend ? T("Weekend", "Hujung minggu") : T("Weekday", "Hari bekerja");
       case "month": return MONTHS[v.month - 1];
-      case "is_public_holiday": return v.is_public_holiday ? "Public holiday: " + r.holiday : "Not a public holiday";
-      case "is_holiday_eve": return v.is_holiday_eve ? "Day before a public holiday" : "Not the day before a holiday";
+      case "is_public_holiday": return v.is_public_holiday ? T("Public holiday: ", "Cuti umum: ") + r.holiday : T("Not a public holiday", "Bukan cuti umum");
+      case "is_holiday_eve": return v.is_holiday_eve ? T("Day before a public holiday", "Sehari sebelum cuti umum") : T("Not the day before a holiday", "Bukan sehari sebelum cuti");
       case "days_to_festival":
-        if (v.days_to_festival === 0) return "First day of " + (r.festival || "a festival");
-        if (v.days_to_festival >= 30) return "No festival in the next 30 days";
-        return v.days_to_festival + (v.days_to_festival === 1 ? " day" : " days") + " before " + (r.festival || "a festival");
+        if (v.days_to_festival === 0) return T("First day of ", "Hari pertama ") + (r.festival || T("a festival", "perayaan"));
+        if (v.days_to_festival >= 30) return T("No festival in the next 30 days", "Tiada perayaan dalam 30 hari akan datang");
+        return v.days_to_festival + T(v.days_to_festival === 1 ? " day" : " days", " hari") + T(" before ", " sebelum ") + (r.festival || T("a festival", "perayaan"));
       case "days_since_festival":
-        if (v.days_since_festival >= 30) return "No festival in the past 30 days";
-        if (v.days_since_festival === 0) return "Festival day";
-        return v.days_since_festival + (v.days_since_festival === 1 ? " day" : " days") + " after " + (r.festival || "a festival");
-      case "is_festive_period": return v.is_festive_period ? "Festive travel period" + (r.festival ? " (" + r.festival + ")" : "") : "Outside festive travel periods";
-      case "is_ramadan": return v.is_ramadan ? "Ramadan" : "Not Ramadan";
-      case "temp_mean_c": return (r.wx === 2 ? "Typical " + MONTHS[v.month - 1] + " temperature " : "Average temperature ") +
+        if (v.days_since_festival >= 30) return T("No festival in the past 30 days", "Tiada perayaan dalam 30 hari lepas");
+        if (v.days_since_festival === 0) return T("Festival day", "Hari perayaan");
+        return v.days_since_festival + T(v.days_since_festival === 1 ? " day" : " days", " hari") + T(" after ", " selepas ") + (r.festival || T("a festival", "perayaan"));
+      case "is_festive_period": return v.is_festive_period ? T("Festive travel period", "Musim perjalanan perayaan") + (r.festival ? " (" + r.festival + ")" : "") : T("Outside festive travel periods", "Di luar musim perjalanan perayaan");
+      case "is_ramadan": return v.is_ramadan ? "Ramadan" : T("Not Ramadan", "Bukan Ramadan");
+      case "temp_mean_c": return (r.wx === 2 ? T("Typical " + MONTHS[v.month - 1] + " temperature ", "Suhu biasa bulan " + MONTHS[v.month - 1] + " ") : T("Average temperature ", "Suhu purata ")) +
         v.temp_mean_c.toFixed(1) + " °C";
       case "rain_mm":
-        if (r.wx === 2) return "Typical " + MONTHS[v.month - 1] + " rainfall " + v.rain_mm.toFixed(1) + " mm";
-        return v.rain_mm < 0.1 ? "Dry day" : "Rainfall " + v.rain_mm.toFixed(1) + " mm" + (r.wx === 1 ? " (forecast)" : "");
+        if (r.wx === 2) return T("Typical " + MONTHS[v.month - 1] + " rainfall ", "Hujan biasa bulan " + MONTHS[v.month - 1] + " ") + v.rain_mm.toFixed(1) + " mm";
+        return v.rain_mm < 0.1 ? T("Dry day", "Hari kering") : T("Rainfall ", "Hujan ") + v.rain_mm.toFixed(1) + " mm" + (r.wx === 1 ? T(" (forecast)", " (ramalan)") : "");
       default: return feature;
     }
   }
 
   function shortDate(iso) {
     const d = new Date(iso + "T00:00:00");
-    return d.getDate() + " " + MONTHS[d.getMonth()].slice(0, 3) + " " + d.getFullYear();
+    return d.getDate() + " " + I18.MON3[d.getMonth()] + " " + d.getFullYear();
   }
   function longDate(iso) {
     const d = new Date(iso + "T00:00:00");
@@ -109,10 +245,10 @@
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
   function changeStatus(pct) {
-    if (pct >= 15) return ["Surge expected", "surge"];
-    if (pct >= 5) return ["Busier than usual", "busy"];
-    if (pct <= -5) return ["Quieter than usual", "quiet"];
-    return ["Normal demand", ""];
+    if (pct >= 15) return [T("Surge expected", "Lonjakan dijangka"), "surge"];
+    if (pct >= 5) return [T("Busier than usual", "Lebih sibuk daripada biasa"), "busy"];
+    if (pct <= -5) return [T("Quieter than usual", "Kurang sibuk daripada biasa"), "quiet"];
+    return [T("Normal demand", "Permintaan biasa"), ""];
   }
 
   // ---- controls
@@ -135,31 +271,45 @@
   dateIn.max = maxDate;
   // ---- pipeline status (report Figure 3.5: input & processing layer)
   const DS = D.dataset || {};
-  (DS.sources || ["KTMB ETS ridership", "Open-Meteo weather", "DOSM", "Public holidays"]).forEach((name) => {
+  (DS.sources || [T("KTMB ETS ridership", "Data penumpang ETS KTMB"), T("Open-Meteo weather", "Cuaca Open-Meteo"), "DOSM", T("Public holidays", "Cuti umum")]).forEach((name) => {
     const li = document.createElement("li");
     li.textContent = name;
     $("sources").appendChild(li);
   });
   if (DS.tuned && DS.params) {
     $("pipe-status").textContent = "";
-    $("pipe-model").textContent = "Cleaned & partitioned (80% train / 20% test). Tuned with " + DS.cvFolds +
+    $("pipe-model").textContent = T(
+      "Cleaned & partitioned (80% train / 20% test). Tuned with " + DS.cvFolds +
       "-fold time-series cross-validation inside the 80% training part: " + DS.params.n_trees + " trees, max depth " +
-      DS.params.max_depth + ", min samples per leaf " + DS.params.min_samples_leaf + ".";
+      DS.params.max_depth + ", min samples per leaf " + DS.params.min_samples_leaf + ".",
+      "Dibersihkan & dibahagi (80% latihan / 20% ujian). Ditala dengan pengesahan silang siri masa " + DS.cvFolds +
+      " lipatan dalam bahagian latihan 80%: " + DS.params.n_trees + " pokok, kedalaman maksimum " +
+      DS.params.max_depth + ", sampel minimum setiap daun " + DS.params.min_samples_leaf + ".");
   }
   if (DS.studyRows) {
-    $("pipe-note").textContent = "Joined dataset: " + DS.studyRows.toLocaleString("en-MY") +
+    $("pipe-note").textContent = T(
+      "Joined dataset: " + DS.studyRows.toLocaleString("en-MY") +
       " district-days from " + DS.districts + " districts, " + DS.features + " input features. Split by date: 80% train (" +
       DS.trainPeriod[0] + " to " + DS.trainPeriod[1] + "), 20% test (" + DS.testPeriod[0] + " to " + DS.testPeriod[1] +
       "). The " + DS.trees + "-tree final model was then retrained on all of 2023 to 2025." +
       (FC ? " Forecast model: same settings, retrained on " + FC.trainRows.toLocaleString("en-MY") + " district-days (" +
-        FC.trainedOn[0] + " to " + FC.trainedOn[1] + "); weather from the Open-Meteo forecast for the next 16 days, monthly averages after that." : "");
+        FC.trainedOn[0] + " to " + FC.trainedOn[1] + "); weather from the Open-Meteo forecast for the next 16 days, monthly averages after that." : ""),
+      "Set data gabungan: " + DS.studyRows.toLocaleString("en-MY") +
+      " hari-daerah dari " + DS.districts + " daerah, " + DS.features + " ciri input. Dibahagi mengikut tarikh: 80% latihan (" +
+      DS.trainPeriod[0] + " hingga " + DS.trainPeriod[1] + "), 20% ujian (" + DS.testPeriod[0] + " hingga " + DS.testPeriod[1] +
+      "). Model akhir " + DS.trees + " pokok kemudian dilatih semula dengan semua data 2023 hingga 2025." +
+      (FC ? " Model ramalan: tetapan yang sama, dilatih semula dengan " + FC.trainRows.toLocaleString("en-MY") + " hari-daerah (" +
+        FC.trainedOn[0] + " hingga " + FC.trainedOn[1] + "); cuaca daripada ramalan Open-Meteo bagi 16 hari akan datang, purata bulanan selepas itu." : ""));
   }
 
   const lastActual = rows.filter((r) => !r.forecast).reduce((m, r) => (r.date > m ? r.date : m), minDate);
   $("range-note").textContent = FC
-    ? "Dates up to " + shortDate(lastActual) + " show the actual figures beside the prediction; later dates, to " +
-      shortDate(maxDate) + ", are forecasts."
-    : "Dates from " + shortDate(minDate) + " to " + shortDate(maxDate) + ", never used to train the model.";
+    ? T("Dates up to " + shortDate(lastActual) + " show the actual figures beside the prediction; later dates, to " +
+      shortDate(maxDate) + ", are forecasts.",
+      "Tarikh sehingga " + shortDate(lastActual) + " menunjukkan angka sebenar di sebelah ramalan; tarikh selepasnya, hingga " +
+      shortDate(maxDate) + ", ialah ramalan.")
+    : T("Dates from " + shortDate(minDate) + " to " + shortDate(maxDate) + ", never used to train the model.",
+      "Tarikh dari " + shortDate(minDate) + " hingga " + shortDate(maxDate) + ", tidak pernah digunakan untuk melatih model.");
 
   // ---- render
   function render() {
@@ -175,9 +325,9 @@
       board.classList.add("empty");
       ["b-pred", "b-actual", "b-change"].forEach((id) => ($(id).textContent = "—"));
       $("b-error").textContent = "";
-      $("b-status").textContent = "No data for this day";
+      $("b-status").textContent = T("No data for this day", "Tiada data bagi hari ini");
       $("b-status").className = "status";
-      $("b-network").textContent = "Choose a date between " + longDate(minDate) + " and " + longDate(maxDate) + ".";
+      $("b-network").textContent = T("Choose a date between ", "Pilih tarikh antara ") + longDate(minDate) + T(" and ", " dan ") + longDate(maxDate) + ".";
       $("why-lead").textContent = "";
       $("baseline").textContent = "";
       $("factors").innerHTML = "";
@@ -191,23 +341,24 @@
     $("b-pred").textContent = fmt(r.pred);
     if (r.forecast) {
       $("b-actual").textContent = "—";
-      $("b-error").textContent = "not happened yet";
+      $("b-error").textContent = T("not happened yet", "belum berlaku");
     } else {
       $("b-actual").textContent = fmt(r.actual);
       const err = r.pred - r.actual;
-      $("b-error").textContent = (err >= 0 ? "over" : "under") + " by " + fmt(Math.abs(err)) +
+      $("b-error").textContent = (err >= 0 ? T("over by ", "terlebih ") : T("under by ", "terkurang ")) + fmt(Math.abs(err)) +
         " (" + (r.actual ? Math.abs(err / r.actual * 100).toFixed(1) : "—") + "%)";
     }
     const pct = (r.pred / r.normalSameWeekday - 1) * 100;
-    $("b-compare-label").textContent = "Compared with a normal " + DAYS[r.v.day_of_week];
+    $("b-compare-label").dataset.wd = DAYS[r.v.day_of_week];   // read by the D31 layout below (no text parsing)
+    $("b-compare-label").textContent = T("Compared with a normal " + DAYS[r.v.day_of_week], "Berbanding hari " + DAYS[r.v.day_of_week] + " biasa");
     $("b-change").textContent = (pct >= 0 ? "+" : "−") + Math.abs(pct).toFixed(0) + "%";
     const [label, cls] = changeStatus(pct);
     $("b-status").textContent = label;
     $("b-status").className = "status " + cls;
     const n = networkByDate.get(date);
-    $("b-network").textContent = "Whole ETS network that day: " + fmt(n.pred) + " trips predicted" +
-      (n.actual === null ? "" : ", " + fmt(n.actual) + " actual") + ". Weather: " +
-      (r.forecast ? FC.weatherLabels[r.wx] : "observed (Open-Meteo archive)") + ".";
+    $("b-network").textContent = T("Whole ETS network that day: ", "Seluruh rangkaian ETS pada hari itu: ") + fmt(n.pred) + T(" trips predicted", " perjalanan diramal") +
+      (n.actual === null ? "" : ", " + fmt(n.actual) + T(" actual", " sebenar")) + T(". Weather: ", ". Cuaca: ") +
+      (r.forecast ? FC.weatherLabels[r.wx] : T("observed (Open-Meteo archive)", "cerapan (arkib Open-Meteo)")) + ".";
     renderWhy(r, dist);
     renderActions(r, dist, pct);
     drawTrend(k, date);
@@ -225,17 +376,22 @@
     // first after the normal level, and never folded into "Other conditions"
     if (typeof r.level === "number") list.unshift({ name: LEVEL_NAME, value: Math.round(r.level) });
     const shown = list.reduce((s, x) => s + x.value, 0);
-    list.push({ name: "Other conditions (" + (items.length - 6) + ")", value: predR - level - shown });
+    list.push({ name: T("Other conditions (", "Keadaan lain (") + (items.length - 6) + ")", value: predR - level - shown });
     const up = top.filter((it) => it.value > 0).slice(0, 3).map((it) => describe(it.f, r));
     $("why-lead").textContent = up.length
-      ? "Main reasons for extra trips: " + up.join("; ") + "."
-      : "No condition on this day adds trips; the prediction sits at or below the district's normal level.";
-    $("baseline").textContent = "Normal level for " + dist.name.replace("W.P. ", "") +
-      " (set by its population and income): " + fmt(r.districtLevel) + " trips";
+      ? T("Main reasons for extra trips: ", "Sebab utama perjalanan tambahan: ") + up.join("; ") + "."
+      : T("No condition on this day adds trips; the prediction sits at or below the district's normal level.",
+        "Tiada keadaan pada hari ini yang menambah perjalanan; ramalan berada pada atau di bawah paras biasa daerah.");
+    $("baseline").textContent = T("Normal level for " + dist.name.replace("W.P. ", "") + " (set by its population and income): ",
+      "Paras biasa bagi " + dist.name.replace("W.P. ", "") + " (ditentukan oleh penduduk dan pendapatannya): ") + fmt(r.districtLevel) + T(" trips", " perjalanan");
     $("factors").innerHTML = shapChart(list, level, predR, dist.name.replace("W.P. ", ""), widthOf($("factors"), 720));
-    const NAMES = { day_of_week: "Day of week", is_weekend: "Weekend", month: "Month", is_public_holiday: "Public holiday",
-      is_holiday_eve: "Holiday eve", days_to_festival: "Days to next festival", days_since_festival: "Days since last festival",
-      is_festive_period: "Festive period", is_ramadan: "Ramadan", temp_mean_c: "Average temperature", rain_mm: "Rainfall" };
+    const NAMES = MS
+      ? { day_of_week: "Hari dalam minggu", is_weekend: "Hujung minggu", month: "Bulan", is_public_holiday: "Cuti umum",
+        is_holiday_eve: "Ambang cuti", days_to_festival: "Hari ke perayaan seterusnya", days_since_festival: "Hari sejak perayaan lepas",
+        is_festive_period: "Musim perayaan", is_ramadan: "Ramadan", temp_mean_c: "Suhu purata", rain_mm: "Hujan" }
+      : { day_of_week: "Day of week", is_weekend: "Weekend", month: "Month", is_public_holiday: "Public holiday",
+        is_holiday_eve: "Holiday eve", days_to_festival: "Days to next festival", days_since_festival: "Days since last festival",
+        is_festive_period: "Festive period", is_ramadan: "Ramadan", temp_mean_c: "Average temperature", rain_mm: "Rainfall" };
     const tb = $("inputs");
     tb.innerHTML = "";
     const addRow = (a, b, c) => {
@@ -244,16 +400,16 @@
       tb.appendChild(tr);
     };
     if (typeof r.level === "number") {
-      addRow(LEVEL_NAME, r.date >= LEVEL_START ? "Demand period from " + shortDate(LEVEL_START) : "Before " + shortDate(LEVEL_START),
+      addRow(LEVEL_NAME, r.date >= LEVEL_START ? T("Demand period from ", "Tempoh permintaan dari ") + shortDate(LEVEL_START) : T("Before ", "Sebelum ") + shortDate(LEVEL_START),
         signed(r.level));
     }
     D.temporal.forEach((f, i) => addRow(NAMES[f] || f, describe(f, r), signed(r.shap[i])));
     if (dist.population_k !== undefined) {
-      addRow("District population", fmt(dist.population_k * 1000), "");
-      addRow("Median household income", "RM " + fmt(dist.income), signed(r.districtLevel - r.base) + " (both)");
+      addRow(T("District population", "Penduduk daerah"), fmt(dist.population_k * 1000), "");
+      addRow(T("Median household income", "Pendapatan isi rumah penengah"), "RM " + fmt(dist.income), signed(r.districtLevel - r.base) + T(" (both)", " (kedua-duanya)"));
     }
-    $("factor-total").textContent = fmt(level) + " normal level " + signed(predR - level) +
-      " from this day's conditions = " + fmt(predR) + " trips predicted";
+    $("factor-total").textContent = fmt(level) + T(" normal level ", " paras biasa ") + signed(predR - level) +
+      T(" from this day's conditions = ", " daripada keadaan hari ini = ") + fmt(predR) + T(" trips predicted", " perjalanan diramal");
   }
 
   // ---- TreeSHAP waterfall (DSC651 chart chooser: "changes to a total" -> waterfall chart).
@@ -266,9 +422,9 @@
   function shapChart(list, level, pred, place, width) {
     const W = width || 720, narrow = W < 520;                          // phones: the name sits above its bar
     const rowH = narrow ? 40 : 28, labelW = narrow ? 0 : 300, padR = narrow ? 56 : 78, top = 24, padL = narrow ? 6 : 0;
-    const rows2 = [{ name: "Normal level for " + place, kind: "start" }]
+    const rows2 = [{ name: T("Normal level for ", "Paras biasa bagi ") + place, kind: "start" }]
       .concat(list.map((x) => ({ name: x.name, value: x.value, kind: "step" })))
-      .concat([{ name: "Predicted trips", kind: "end" }]);
+      .concat([{ name: T("Predicted trips", "Ramalan perjalanan"), kind: "end" }]);
     const H = top + rows2.length * rowH + 6;
     let run = level, lo = level, hi = level;
     list.forEach((x) => { run += x.value; lo = Math.min(lo, run); hi = Math.max(hi, run); });
@@ -276,8 +432,8 @@
     const span = Math.max(hi - lo, 20);
     const x0 = labelW + 10 + padL, x1 = W - padR;
     const X = (v) => x0 + (v - (lo - span * 0.08)) / (span * 1.16) * (x1 - x0);
-    let svg = '<svg class="chart wf" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Waterfall of TreeSHAP contributions in trips, from ' +
-      fmt(level) + " to " + fmt(pred) + '" font-family="sans-serif" font-size="13">';
+    let svg = '<svg class="chart wf" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + T("Waterfall of TreeSHAP contributions in trips, from ", "Carta air terjun sumbangan TreeSHAP dalam perjalanan, dari ") +
+      fmt(level) + T(" to ", " hingga ") + fmt(pred) + '" font-family="sans-serif" font-size="13">';
     // axis in trips along the top, so every bar can be read against a scale
     const raw = span * 1.16 / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
     const tk = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= raw);
@@ -301,7 +457,7 @@
       const up = row.value >= 0;
       const bTop = narrow ? yTop + 19 : yTop + 5, bH = narrow ? 16 : rowH - 10;
       svg += '<rect class="' + (up ? "wf-up" : "wf-down") + '" x="' + a2.toFixed(1) + '" y="' + bTop + '" width="' + w.toFixed(1) + '" height="' + bH +
-        '"><title>' + esc(row.name) + ": " + signed(row.value) + " trips</title></rect>";
+        '"><title>' + esc(row.name) + ": " + signed(row.value) + T(" trips", " perjalanan") + "</title></rect>";
       // thin connector to the next row: the running total carries on from where this bar ends
       svg += '<line class="wf-link" x1="' + X(to).toFixed(1) + '" x2="' + X(to).toFixed(1) + '" y1="' + (bTop + bH) + '" y2="' + (bTop + rowH) + '"></line>';
       const tx = up ? a2 + w + 6 : a2 - 6;
@@ -317,40 +473,53 @@
     const place = dist.name.replace("W.P. ", "");
     const v = r.v;
     const out = [];
+    // Malay sentences keep the same shape (short title, then ": " / "; " / ", dan " and the detail), because the
+    // D31 layout below shows the part before the first separator as the bold title of each action
     if (pct >= 15) {
-      out.push("Add coaches or extra ETS services on departures from " + place + ", and roster extra ticketing and platform staff.");
+      out.push(T("Add coaches or extra ETS services on departures from " + place + ", and roster extra ticketing and platform staff.",
+        "Tambah koc atau perkhidmatan ETS tambahan bagi perlepasan dari " + place + ", dan tambah kakitangan tiket dan platform."));
     } else if (pct >= 5) {
-      out.push("Keep standby coaches ready and add counter staff for the peak departure hours at " + place + ".");
+      out.push(T("Keep standby coaches ready and add counter staff for the peak departure hours at " + place + ".",
+        "Sediakan koc simpanan dan tambah kakitangan kaunter pada waktu puncak perlepasan di " + place + "."));
     } else if (pct <= -5) {
-      out.push("Run the normal timetable; a suitable day for planned maintenance or staff leave at " + place + ".");
+      out.push(T("Run the normal timetable; a suitable day for planned maintenance or staff leave at " + place + ".",
+        "Jalankan jadual biasa; hari yang sesuai untuk penyelenggaraan terancang atau cuti kakitangan di " + place + "."));
     } else {
-      out.push("Run the normal timetable and staffing at " + place + ".");
+      out.push(T("Run the normal timetable and staffing at " + place + ".", "Jalankan jadual dan perjawatan biasa di " + place + "."));
     }
     const shap = {};
     D.temporal.forEach((f, i) => (shap[f] = r.shap[i]));
     const festivePush = FESTIVE.reduce((s, f) => s + Math.max(shap[f], 0), 0);
-    const fest = r.festival || "the festival";
+    const fest = r.festival || T("the festival", "perayaan");
     if (festivePush >= 0.05 * r.pred && pct >= 5) {
       if (v.days_to_festival <= 7 && v.days_to_festival <= v.days_since_festival) {
-        out.push("Outbound festive travel before " + fest + ": prioritise departures in the days before it and expect a return wave after it.");
+        out.push(T("Outbound festive travel before " + fest + ": prioritise departures in the days before it and expect a return wave after it.",
+          "Perjalanan keluar sebelum " + fest + ": utamakan perlepasan pada hari-hari sebelumnya dan jangkakan gelombang pulang selepasnya."));
       } else if (v.days_since_festival <= 7) {
-        out.push("Return travel after " + fest + ": plan extra capacity on return journeys.");
+        out.push(T("Return travel after " + fest + ": plan extra capacity on return journeys.",
+          "Perjalanan pulang selepas " + fest + ": rancang kapasiti tambahan untuk perjalanan pulang."));
       } else if (v.is_holiday_eve) {
-        out.push("Eve of " + (r.holiday || "a public holiday") + ": expect the heaviest departures in the afternoon and evening.");
+        out.push(T("Eve of " + (r.holiday || "a public holiday") + ": expect the heaviest departures in the afternoon and evening.",
+          "Ambang " + (r.holiday || "cuti umum") + ": jangkakan perlepasan paling ramai pada waktu petang dan malam."));
       } else if (v.is_public_holiday) {
-        out.push("Public holiday (" + r.holiday + "): expect leisure trips spread through the day.");
+        out.push(T("Public holiday (" + r.holiday + "): expect leisure trips spread through the day.",
+          "Cuti umum (" + r.holiday + "): jangkakan perjalanan santai sepanjang hari."));
       }
     }
     if (v.rain_mm >= 20) {
-      out.push("Heavy rain expected (" + v.rain_mm.toFixed(0) + " mm): prepare for crowded sheltered platforms and possible delays; check flood alerts.");
+      out.push(T("Heavy rain expected (" + v.rain_mm.toFixed(0) + " mm): prepare for crowded sheltered platforms and possible delays; check flood alerts.",
+        "Hujan lebat dijangka (" + v.rain_mm.toFixed(0) + " mm): bersedia untuk platform berbumbung yang sesak dan kemungkinan kelewatan; semak amaran banjir."));
     }
     if (v.is_ramadan && shap.is_ramadan < 0) {
-      out.push("Ramadan lowers demand; expect it to build sharply in the final week before Hari Raya.");
+      out.push(T("Ramadan lowers demand; expect it to build sharply in the final week before Hari Raya.",
+        "Ramadan mengurangkan permintaan; jangkakan ia meningkat mendadak pada minggu terakhir sebelum Hari Raya."));
     }
     if (r.forecast && r.wx === 2) {
       out.push(window.ETS_PUBLIC
-        ? "This far ahead the weather is a monthly average; it switches to a real weather forecast automatically within 16 days of the date."
-        : "This far ahead the weather is a monthly average; press Update forecast within 16 days of the date for a real weather forecast.");
+        ? T("This far ahead the weather is a monthly average; it switches to a real weather forecast automatically within 16 days of the date.",
+          "Sejauh ini ke hadapan cuaca ialah purata bulanan; ia bertukar kepada ramalan cuaca sebenar secara automatik dalam tempoh 16 hari sebelum tarikh.")
+        : T("This far ahead the weather is a monthly average; press Update forecast within 16 days of the date for a real weather forecast.",
+          "Sejauh ini ke hadapan cuaca ialah purata bulanan; tekan Kemas kini ramalan dalam tempoh 16 hari sebelum tarikh untuk ramalan cuaca sebenar."));
     }
     return out;
   }
@@ -372,9 +541,9 @@
     for (let i = -10; i <= 10; i++) {
       const d = shiftDate(date, i);
       const r = byKey.get(k + "|" + d);
-      if (r) pts.push({ i, d, actual: r.actual, pred: r.pred, normal: r.normalSameWeekday, fest: r.v.is_festive_period ? (r.festival || "Festive") : "" });
+      if (r) pts.push({ i, d, actual: r.actual, pred: r.pred, normal: r.normalSameWeekday, fest: r.v.is_festive_period ? (r.festival || T("Festive", "Perayaan")) : "" });
     }
-    if (!pts.length) { box.innerHTML = "<p>No data around this date.</p>"; return; }
+    if (!pts.length) { box.innerHTML = T("<p>No data around this date.</p>", "<p>Tiada data sekitar tarikh ini.</p>"); return; }
     const W = widthOf(box, 1080), H = W < 520 ? 260 : 320, m = { l: W < 520 ? 46 : 60, r: W < 520 ? 80 : 96, t: 26, b: 30 };   // right margin holds the line names
     const vals = pts.flatMap((p) => (p.actual === null ? [p.pred, p.normal] : [p.actual, p.pred, p.normal]));
     let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -395,7 +564,7 @@
       });
       return d;
     };
-    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Actual and predicted trips for 21 days" ' +
+    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + T("Actual and predicted trips for 21 days", "Perjalanan sebenar dan ramalan bagi 21 hari") + '" ' +
       'font-family="sans-serif" font-size="12">';
     svg += '<g fill="#000000">';
     for (let v = lo; v <= hi + 1e-9; v += tick) {
@@ -406,7 +575,7 @@
       const d = new Date(shiftDate(date, i) + "T00:00:00");
       const anchor = i === -10 ? "start" : i === 10 ? "end" : "middle";
       svg += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '">' + d.getDate() + " " +
-        MONTHS[d.getMonth()].slice(0, 3) + "</text>";
+        I18.MON3[d.getMonth()] + "</text>";
     });
     svg += "</g>";
     // festive travel periods as shaded spans on the timeline (DSC651 Topic 3: timeline combined with a span chart)
@@ -418,7 +587,7 @@
       if (runStart && (!p.fest || p.fest !== runStart.fest || (prev && p.i !== prev.i + 1)) && prev && prev.fest) {
         const xa = Math.max(m.l, x(runStart.i) - stepW / 2), xb = Math.min(W - m.r, x(prev.i) + stepW / 2);
         svg += '<rect class="fest" x="' + xa.toFixed(1) + '" y="' + m.t + '" width="' + (xb - xa).toFixed(1) + '" height="' + (H - m.t - m.b) + '"></rect>';
-        svg += '<text class="fest-lbl" x="' + ((xa + xb) / 2).toFixed(1) + '" y="' + (m.t - 8) + '" text-anchor="middle">' + esc(runStart.fest) + " travel period</text>";
+        svg += '<text class="fest-lbl" x="' + ((xa + xb) / 2).toFixed(1) + '" y="' + (m.t - 8) + '" text-anchor="middle">' + T(esc(runStart.fest) + " travel period", "Musim perjalanan " + esc(runStart.fest)) + "</text>";
         runStart = p.fest ? p : null;
       }
     });
@@ -434,14 +603,14 @@
     const peakKey = pts.some((p) => p.actual !== null) ? "actual" : "pred";
     const peak = pts.filter((p) => p[peakKey] !== null).reduce((a, p) => (p[peakKey] > a[peakKey] ? p : a));
     const pd = new Date(peak.d + "T00:00:00");
-    const pTxt = (peakKey === "actual" ? "Peak " : "Forecast peak ") + fmt(peak[peakKey]) + ", " + DAYS[(pd.getDay() + 6) % 7].slice(0, 3) + " " + pd.getDate() + " " + MONTHS[pd.getMonth()].slice(0, 3);
+    const pTxt = (peakKey === "actual" ? T("Peak ", "Puncak ") : T("Forecast peak ", "Puncak ramalan ")) + fmt(peak[peakKey]) + ", " + I18.DAYS3[(pd.getDay() + 6) % 7] + " " + pd.getDate() + " " + I18.MON3[pd.getMonth()];
     const px = Math.min(Math.max(x(peak.i), m.l + 70), W - m.r - 70);
     svg += '<text class="peak-lbl" x="' + px.toFixed(1) + '" y="' + (y(peak[peakKey]) - 10).toFixed(1) + '" text-anchor="middle">' + pTxt + "</text>";
     const sel0 = pts.find((p) => p.i === 0);
     if (sel0) svg += '<circle class="psel" cx="' + x(0) + '" cy="' + y(sel0.pred) + '" r="5" fill="#1e6fd9"></circle>';
     // name each line at its right end (direct labels instead of a legend), nudged apart so they never overlap
     const lastOf = (key) => { for (let j = pts.length - 1; j >= 0; j--) if (pts[j][key] !== null) return pts[j]; return null; };
-    const tags = [["actual", "Actual", "lbl-act"], ["pred", "Predicted", "lbl-pred"], ["normal", "Normal day", "lbl-norm"]]
+    const tags = [["actual", T("Actual", "Sebenar"), "lbl-act"], ["pred", T("Predicted", "Ramalan"), "lbl-pred"], ["normal", T("Normal day", "Hari biasa"), "lbl-norm"]]
       .map(([key, name, cls]) => { const p = lastOf(key); return p && { name, cls, x: x(p.i) + 6, y: y(p[key]) + 4 }; })
       .filter(Boolean).sort((a, b) => a.y - b.y);
     for (let j = 1; j < tags.length; j++) tags[j].y = Math.max(tags[j].y, tags[j - 1].y + 17);
@@ -452,30 +621,36 @@
     pts.forEach((p) => {
       svg += '<rect class="hit" data-d="' + p.d + '" x="' + (x(p.i) - step / 2) + '" y="' + m.t + '" width="' + step +
         '" height="' + (H - m.t - m.b) + '" fill="transparent" cursor="pointer"><title>' + longDate(p.d) + ": " +
-        (p.actual === null ? "forecast " + fmt(p.pred) : "actual " + fmt(p.actual) + ", predicted " + fmt(p.pred)) +
-        ", normal day " + fmt(p.normal) + " trips (click to select)</title></rect>";
+        (p.actual === null ? T("forecast ", "ramalan ") + fmt(p.pred) : T("actual ", "sebenar ") + fmt(p.actual) + T(", predicted ", ", ramalan ") + fmt(p.pred)) +
+        T(", normal day ", ", hari biasa ") + fmt(p.normal) + T(" trips (click to select)", " perjalanan (klik untuk memilih)") + "</title></rect>";
     });
     svg += "</svg>";
     const known = pts.filter((p) => p.actual !== null);
     let note;
     if (!known.length) {
-      note = "Forecast only: these days have not happened yet, so there is no actual line to compare.";
+      note = T("Forecast only: these days have not happened yet, so there is no actual line to compare.",
+        "Ramalan sahaja: hari-hari ini belum berlaku, jadi tiada garisan sebenar untuk dibandingkan.");
     } else {
       const errAvg = known.reduce((a, p) => a + Math.abs(p.pred - p.actual), 0) / known.length;
       const actAvg = known.reduce((a, p) => a + p.actual, 0) / known.length;
       const normAvg = known.reduce((a, p) => a + Math.abs(p.normal - p.actual), 0) / known.length;
-      note = "Over the " + known.length + " days with actual figures the prediction was off by " + fmt(errAvg) +
+      note = T("Over the " + known.length + " days with actual figures the prediction was off by " + fmt(errAvg) +
         " trips a day on average (" + (errAvg / actAvg * 100).toFixed(1) + "% of actual demand); simply expecting a " +
         "normal day would have been off by " + fmt(normAvg) + " (" + (normAvg / actAvg * 100).toFixed(1) + "%)." +
-        (known.length < pts.length ? " The rest are forecasts." : "");
+        (known.length < pts.length ? " The rest are forecasts." : ""),
+        "Bagi " + known.length + " hari yang mempunyai angka sebenar, ramalan tersasar purata " + fmt(errAvg) +
+        " perjalanan sehari (" + (errAvg / actAvg * 100).toFixed(1) + "% daripada permintaan sebenar); andaian hari biasa " +
+        "sahaja akan tersasar " + fmt(normAvg) + " (" + (normAvg / actAvg * 100).toFixed(1) + "%)." +
+        (known.length < pts.length ? " Selebihnya ialah ramalan." : ""));
     }
     box.innerHTML = svg + "<p>" + note + "</p>";
     // the heading states the finding, not just the topic
     $("trend-title").textContent = known.length
-      ? "Around this date the prediction was off by " +
+      ? T("Around this date the prediction was off by ", "Sekitar tarikh ini ramalan tersasar ") +
         (known.reduce((a, p) => a + Math.abs(p.pred - p.actual), 0) / known.reduce((a, p) => a + p.actual, 0) * 100).toFixed(1) +
-        "% a day"
-      : "Forecast peaks at " + fmt(peak.pred) + " trips on " + longDate(peak.d);
+        T("% a day", "% sehari")
+      : T("Forecast peaks at " + fmt(peak.pred) + " trips on " + longDate(peak.d),
+        "Ramalan memuncak pada " + fmt(peak.pred) + " perjalanan pada " + longDate(peak.d));
 
     box.querySelectorAll(".hit").forEach((rect) => {
       const p = pts.find((q) => q.d === rect.dataset.d);
@@ -490,9 +665,11 @@
     const big = new Set(Object.keys(avg).filter((k) => avg[k].reduce((a, b) => a + b, 0) / avg[k].length >= 100).map(Number));
     const pool = FC ? rows.filter((r) => r.forecast && r.date >= FC.issued) : rows;
     if (FC) {
-      $("peaks-title").textContent = "Biggest upcoming surge in each district";
-      $("peaks-hint").textContent = "Each district's busiest day from " + shortDate(FC.issued) + " onward. Bar: extra trips " +
-        "above a normal day, longest first. Select one to open it.";
+      $("peaks-title").textContent = T("Biggest upcoming surge in each district", "Lonjakan terbesar akan datang di setiap daerah");
+      $("peaks-hint").textContent = T("Each district's busiest day from " + shortDate(FC.issued) + " onward. Bar: extra trips " +
+        "above a normal day, longest first. Select one to open it.",
+        "Hari paling sibuk setiap daerah mulai " + shortDate(FC.issued) + ". Bar: perjalanan tambahan berbanding hari biasa, " +
+        "yang terpanjang dahulu. Pilih satu untuk membukanya.");
     }
     const ranked = pool.filter((r) => big.has(r.district))
       .map((r) => ({ r, pct: (r.pred / r.normalSameWeekday - 1) * 100, extra: r.pred - r.normalSameWeekday }))
@@ -508,8 +685,8 @@
       b.type = "button";
       const name = D.districts[r.district].name.replace("W.P. ", "");
       const day = shortDate(r.date) + (r.festival ? ", " + r.festival : "");
-      b.setAttribute("aria-label", name + ": +" + fmt(extra) + " trips (+" + pct.toFixed(0) + "%) above a normal day, " +
-        longDate(r.date) + (r.festival ? ", " + r.festival : "") + ". Open this day.");
+      b.setAttribute("aria-label", name + ": +" + fmt(extra) + T(" trips (+", " perjalanan (+") + pct.toFixed(0) + T("%) above a normal day, ", "%) melebihi hari biasa, ") +
+        longDate(r.date) + (r.festival ? ", " + r.festival : "") + T(". Open this day.", ". Buka hari ini."));
       b.innerHTML = '<span class="pk-name">' + esc(name) + '</span><span class="pk-day">' + esc(day) + "</span>" +
         '<span class="pk-bar"><i style="width:' + Math.max(2, extra / most * 100).toFixed(1) + '%"></i></span>' +
         '<span class="pk-val">+' + fmt(extra) + " <small>(+" + pct.toFixed(0) + "%)</small></span>";
@@ -519,7 +696,8 @@
     });
     if (ranked.length) {                                      // the heading states the finding
       $("peaks-title").textContent = D.districts[ranked[0].r.district].name.replace("W.P. ", "") +
-        " has the biggest " + (FC ? "upcoming " : "") + "surge: +" + fmt(ranked[0].extra) + " trips on " + shortDate(ranked[0].r.date);
+        T(" has the biggest " + (FC ? "upcoming " : "") + "surge: +", " mempunyai lonjakan terbesar" + (FC ? " akan datang" : "") + ": +") +
+        fmt(ranked[0].extra) + T(" trips on ", " perjalanan pada ") + shortDate(ranked[0].r.date);
     }
     return ranked[0];
   }
@@ -554,14 +732,14 @@
     const line = (l) => l.map((p, i) => (i ? "L" : "M") + X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join("");
     const most = Math.max(...pts.map((x) => x.extra));
     const R = (v) => 4 + 20 * Math.sqrt(v / most);                     // area, not radius, is proportional to the value
-    let svg = '<svg class="chart map" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Map of the biggest upcoming surge in each district along the ETS line" ' +
+    let svg = '<svg class="chart map" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + T("Map of the biggest upcoming surge in each district along the ETS line", "Peta lonjakan terbesar akan datang di setiap daerah sepanjang laluan ETS") + '" ' +
       'font-family="sans-serif" font-size="12">';
     svg += '<clipPath id="mapclip"><rect x="' + X(lonLo) + '" y="0" width="' + ((lonHi - lonLo) * k) + '" height="' + H + '"></rect></clipPath><g clip-path="url(#mapclip)">';
     LAND.Thailand.forEach((r) => { svg += '<path class="m-land m-th" d="' + path(r) + '"></path>'; });
     LAND.Malaysia.concat(LAND.Singapore || []).forEach((r) => { svg += '<path class="m-land" d="' + path(r) + '"></path>'; });
     svg += '<path class="m-rail" d="' + line(LINE) + '"></path><path class="m-rail" d="' + line(SPUR) + '"></path></g>';
     svg += '<text class="m-geo" x="' + X(narrow ? 102.2 : 101.2) + '" y="' + Y(6.75) + '">THAILAND</text>';
-    svg += '<text class="m-geo" x="' + X(99.8) + '" y="' + Y(3.3) + '">Strait of</text><text class="m-geo" x="' + X(99.8) + '" y="' + (Y(3.3) + 13) + '">Malacca</text>';
+    svg += '<text class="m-geo" x="' + X(99.8) + '" y="' + Y(3.3) + '">' + T("Strait of", "Selat") + '</text><text class="m-geo" x="' + X(99.8) + '" y="' + (Y(3.3) + 13) + '">' + T("Malacca", "Melaka") + "</text>";
     const pb = pts.find((x) => D.districts[x.r.district].name === "Perlis");          // keep the end label clear of the Perlis circle
     const pbR = (pb ? R(pb.extra) : 0) + 8;
     svg += '<text class="m-sub" x="' + (X(LINE[0][1]) + (narrow ? pbR : -pbR)).toFixed(1) + '" y="' + (Y(LINE[0][0]) + 4).toFixed(1) + '" text-anchor="' + (narrow ? "start" : "end") + '">Padang Besar</text>';
@@ -572,7 +750,7 @@
       const p = POS[D.districts[x.r.district].name];
       svg += '<circle class="m-dot' + (x === order[0] ? " m-top" : "") + '" data-k="' + x.r.district + '" data-d="' + x.r.date + '" cx="' + X(p[1]).toFixed(1) +
         '" cy="' + Y(p[0]).toFixed(1) + '" r="' + R(x.extra).toFixed(1) + '"><title>' + esc(D.districts[x.r.district].name.replace("W.P. ", "")) +
-        ": +" + fmt(x.extra) + " trips on " + shortDate(x.r.date) + (x.r.festival ? ", " + esc(x.r.festival) : "") + " (click to open)</title></circle>";
+        ": +" + fmt(x.extra) + T(" trips on ", " perjalanan pada ") + shortDate(x.r.date) + (x.r.festival ? ", " + esc(x.r.festival) : "") + T(" (click to open)", " (klik untuk buka)") + "</title></circle>";
     });
     // label the five largest directly, to the side, with a leader line
     const lab = order.slice(0, narrow ? 1 : 5).map((x) => { const p = POS[D.districts[x.r.district].name]; return { x, cx: X(p[1]), cy: Y(p[0]), y: Y(p[0]) + 4 }; })
@@ -589,7 +767,7 @@
     const nice = (v) => { const m = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 5, 10].map((q) => q * m).filter((q) => q <= v).pop(); };
     const big = nice(most), small = nice(most / 8);
     const kx = narrow ? 8 : W - 235, ky = H - 22;
-    svg += '<text class="m-sub" x="' + kx + '" y="' + (ky - 2 * R(big) - 10).toFixed(1) + '">Circle area = extra trips</text>';
+    svg += '<text class="m-sub" x="' + kx + '" y="' + (ky - 2 * R(big) - 10).toFixed(1) + '">' + T("Circle area = extra trips", "Luas bulatan = perjalanan tambahan") + "</text>";
     [[big, 0], [small, 2 * R(big) + 34]].forEach(([v, dx]) => {
       svg += '<circle class="m-key" cx="' + (kx + R(big) + dx).toFixed(1) + '" cy="' + (ky - R(v)).toFixed(1) + '" r="' + R(v).toFixed(1) + '"></circle>';
       svg += '<text class="m-sub" x="' + (kx + R(big) + dx).toFixed(1) + '" y="' + (ky + 14) + '" text-anchor="middle">+' + fmt(v) + "</text>";
@@ -600,8 +778,10 @@
     const KLLAT = POS["W.P. Kuala Lumpur"][0];
     const top5 = order.slice(0, 5), north = top5.filter((x) => POS[D.districts[x.r.district].name][0] > KLLAT + 0.15).length;
     const WORD = ["None", "One", "Two", "Three", "Four", "Five"];
-    $("map-title").textContent = WORD[north] + " of the " + (top5.length === 5 ? "five" : WORD[top5.length].toLowerCase()) +
-      " largest surges " + (north === 1 ? "is" : "are") + " north of Kuala Lumpur";
+    const WMS = ["Tiada", "Satu", "Dua", "Tiga", "Empat", "Lima"];
+    $("map-title").textContent = T(WORD[north] + " of the " + (top5.length === 5 ? "five" : WORD[top5.length].toLowerCase()) +
+      " largest surges " + (north === 1 ? "is" : "are") + " north of Kuala Lumpur",
+      WMS[north] + " daripada " + WMS[top5.length].toLowerCase() + " lonjakan terbesar berada di utara Kuala Lumpur");
   }
 
   // ---- views (tabs). Keyboard: arrows move between tabs (WAI-ARIA tabs pattern). The view is kept in the URL hash.
@@ -643,7 +823,7 @@
 
   // ---- wire up
   const predictBtn = $("predict");
-  const markStale = () => { predictBtn.classList.add("stale"); $("stale-note").textContent = "Inputs changed: press Predict."; };
+  const markStale = () => { predictBtn.classList.add("stale"); $("stale-note").textContent = T("Inputs changed: press Predict.", "Input berubah: tekan Ramal."); };
   const predict = () => { predictBtn.classList.remove("stale"); $("stale-note").textContent = ""; render(); };
   sel.addEventListener("change", markStale);
   dateIn.addEventListener("change", markStale);
@@ -655,31 +835,53 @@
   const kl = D.districts.findIndex((d) => d.name.includes("Kuala Lumpur"));
   sel.value = first ? first.r.district : kl;
   dateIn.value = first ? first.r.date : minDate;
+  try {                                     // after a language switch: come back to the same district and date
+    const keep = JSON.parse(sessionStorage.getItem("ets-keep") || "null");
+    sessionStorage.removeItem("ets-keep");
+    if (keep && byKey.has(keep.k + "|" + keep.d)) { sel.value = keep.k; dateIn.value = keep.d; }
+  } catch (e) { /* storage blocked */ }
   render();
   showTab((location.hash || "").slice(1));
 
   const M = D.metrics;
-  $("about-text").textContent = "Model: Random Forest (" + (DS.trees || 100) + " trees) implemented in NumPy, trained on ETS ridership from " +
-    "2023 to 2025 with weather, public holidays, festivals and DOSM district data. Explanations: TreeSHAP. " +
-    "On the 2026 validation data the network daily R² is " + M.network_r2 + " and the festive-day error is " +
-    M.festive_mape + "%, against " + M.naive_festive_mape + "% for a simple same-weekday average. From May 2026 it ran " +
-    "about 12% below actual demand as ridership grew. " +
-    (D.levelCorrection
-      ? "The dashboard therefore uses models retrained every month with a “" + LEVEL_NAME + "” input (data published " +
-        D.levelCorrection.lagDays + " days earlier), which lowers the 2026 network error from " + D.levelCorrection.frozen_network_mape +
-        "% to " + D.levelCorrection.network_mape + "%; it still ran " + Math.abs(D.levelCorrection.recent_bias_pct) + "% " +
-        (D.levelCorrection.recent_bias_pct < 0 ? "below" : "above") + " actual demand from " + monthName(D.levelCorrection.recent_months[0]) +
-        " to " + monthName(D.levelCorrection.recent_months[1]) + ", so treat forecasts as a slightly conservative estimate. Data prepared "
-      : "Treat forecasts as a conservative estimate. Data prepared ") +
-    D.generated + (FC ? "; forecast issued " + FC.generated : "") + ".";
-  $("footer").textContent = "KTMB ETS Surge Predictor. Ridership: data.gov.my (KTMB). Weather: Open-Meteo. District data: DOSM. Map: Natural Earth. " +
-    "Final Year Project, Muhammad Aiman bin Jamaluddin, FSKM UiTM.";
+  const LCD = D.levelCorrection;
+  $("about-text").textContent = MS
+    ? "Model: Random Forest (" + (DS.trees || 100) + " pokok) yang dibina dengan NumPy, dilatih dengan data penumpang ETS " +
+      "2023 hingga 2025 bersama cuaca, cuti umum, perayaan dan data daerah DOSM. Penjelasan: TreeSHAP. " +
+      "Pada data pengesahan 2026, R² harian rangkaian ialah " + M.network_r2 + " dan ralat hari perayaan ialah " +
+      M.festive_mape + "%, berbanding " + M.naive_festive_mape + "% bagi purata mudah hari yang sama dalam minggu. Mulai Mei 2026 ramalannya " +
+      "kira-kira 12% di bawah permintaan sebenar apabila bilangan penumpang meningkat. " +
+      (LCD
+        ? "Oleh itu papan pemuka ini menggunakan model yang dilatih semula setiap bulan dengan input “" + LEVEL_NAME + "” (data yang diterbitkan " +
+          LCD.lagDays + " hari lebih awal), yang menurunkan ralat rangkaian 2026 daripada " + LCD.frozen_network_mape +
+          "% kepada " + LCD.network_mape + "%; ramalan masih " + Math.abs(LCD.recent_bias_pct) + "% " +
+          (LCD.recent_bias_pct < 0 ? "di bawah" : "di atas") + " permintaan sebenar dari " + monthName(LCD.recent_months[0]) +
+          " hingga " + monthName(LCD.recent_months[1]) + ", jadi anggap ramalan sebagai anggaran yang sedikit konservatif. Data disediakan "
+        : "Anggap ramalan sebagai anggaran konservatif. Data disediakan ") +
+      D.generated + (FC ? "; ramalan dikeluarkan " + FC.generated : "") + "."
+    : "Model: Random Forest (" + (DS.trees || 100) + " trees) implemented in NumPy, trained on ETS ridership from " +
+      "2023 to 2025 with weather, public holidays, festivals and DOSM district data. Explanations: TreeSHAP. " +
+      "On the 2026 validation data the network daily R² is " + M.network_r2 + " and the festive-day error is " +
+      M.festive_mape + "%, against " + M.naive_festive_mape + "% for a simple same-weekday average. From May 2026 it ran " +
+      "about 12% below actual demand as ridership grew. " +
+      (LCD
+        ? "The dashboard therefore uses models retrained every month with a “" + LEVEL_NAME + "” input (data published " +
+          LCD.lagDays + " days earlier), which lowers the 2026 network error from " + LCD.frozen_network_mape +
+          "% to " + LCD.network_mape + "%; it still ran " + Math.abs(LCD.recent_bias_pct) + "% " +
+          (LCD.recent_bias_pct < 0 ? "below" : "above") + " actual demand from " + monthName(LCD.recent_months[0]) +
+          " to " + monthName(LCD.recent_months[1]) + ", so treat forecasts as a slightly conservative estimate. Data prepared "
+        : "Treat forecasts as a conservative estimate. Data prepared ") +
+      D.generated + (FC ? "; forecast issued " + FC.generated : "") + ".";
+  $("footer").textContent = T("KTMB ETS Surge Predictor. Ridership: data.gov.my (KTMB). Weather: Open-Meteo. District data: DOSM. Map: Natural Earth. " +
+    "Final Year Project, Muhammad Aiman bin Jamaluddin, FSKM UiTM.",
+    "Peramal Lonjakan ETS KTMB. Penumpang: data.gov.my (KTMB). Cuaca: Open-Meteo. Data daerah: DOSM. Peta: Natural Earth. " +
+    "Projek Tahun Akhir, Muhammad Aiman bin Jamaluddin, FSKM UiTM.");
 
   // ---- light / dark mode (styling in style.css under [data-theme="dark"]; the choice is remembered per browser)
   const modeBtn = $("mode");
   const showMode = () => {
     const dark = document.documentElement.getAttribute("data-theme") === "dark";
-    modeBtn.textContent = dark ? "Light mode" : "Dark mode";
+    modeBtn.textContent = dark ? T("Light mode", "Mod cerah") : T("Dark mode", "Mod gelap");
     modeBtn.setAttribute("aria-pressed", String(dark));
   };
   if (modeBtn) {
@@ -699,25 +901,26 @@
   // the data date is context every view needs (DSC651 Topic 2 p6: time period and sources build trust)
   function showFresh(stale) {
     const f = $("fresh");
-    f.innerHTML = "Actual data to <b>" + shortDate(lastActual) + "</b>" + (FC ? " &middot; forecast issued <b>" + shortDate(FC.issued) + "</b>" : "") +
-      (stale ? ' &middot; <button type="button" class="linkish" id="fresh-go">Out of date: update it</button>' : "");
+    f.innerHTML = T("Actual data to <b>", "Data sebenar hingga <b>") + shortDate(lastActual) + "</b>" +
+      (FC ? T(" &middot; forecast issued <b>", " &middot; ramalan dikeluarkan <b>") + shortDate(FC.issued) + "</b>" : "") +
+      (stale ? ' &middot; <button type="button" class="linkish" id="fresh-go">' + T("Out of date: update it", "Sudah lapuk: kemas kini") + "</button>" : "");
     const go = $("fresh-go"); if (go) go.addEventListener("click", () => window.ETS_TAB("data", true));
   }
   function showStatus(st) {
     const s = st.state || {};
-    U.status.textContent = "Actual data to " + shortDate(lastActual) + ". " +
-      (FC ? "Forecast issued " + shortDate(FC.issued) + "." : "No forecast yet.") +
-      (s.last ? " Last updated here " + s.last + "." : "");
+    U.status.textContent = T("Actual data to ", "Data sebenar hingga ") + shortDate(lastActual) + ". " +
+      (FC ? T("Forecast issued ", "Ramalan dikeluarkan ") + shortDate(FC.issued) + "." : T("No forecast yet.", "Belum ada ramalan.")) +
+      (s.last ? T(" Last updated here ", " Kali terakhir dikemas kini di sini ") + s.last + "." : "");
     if (st.public) {                       // hosted copy: updates are automatic, so no buttons or prompts
       window.ETS_PUBLIC = true;
       document.querySelector(".update-actions").hidden = true;
       if ($("update-help")) $("update-help").hidden = true;
       U.prompt.hidden = true;
       const sc = st.schedule;
-      U.status.textContent = "Actual data to " + shortDate(lastActual) + ". " +
-        (FC ? "Forecast issued " + shortDate(FC.issued) + ". " : "") +
-        (sc ? "Updates automatically: weather forecast every day at " + sc.forecast +
-          ", new ridership data on day " + sc.full_day + " of each month." : "");
+      U.status.textContent = T("Actual data to ", "Data sebenar hingga ") + shortDate(lastActual) + ". " +
+        (FC ? T("Forecast issued ", "Ramalan dikeluarkan ") + shortDate(FC.issued) + ". " : "") +
+        (sc ? T("Updates automatically: weather forecast every day at " + sc.forecast + ", new ridership data on day " + sc.full_day + " of each month.",
+          "Dikemas kini secara automatik: ramalan cuaca setiap hari pada " + sc.forecast + ", data penumpang baharu pada " + sc.full_day + " haribulan setiap bulan.") : "");
       showFresh(false);
       return;
     }
@@ -725,12 +928,14 @@
     U.prompt.hidden = !(stale && !st.job.running);
     showFresh(stale && !st.job.running);
     if (stale) {
-      U.prompt.textContent = FC ? "The forecast is from " + shortDate(FC.issued) + ". Update it for today's weather."
-        : "No forecast yet. Run Update forecast.";
+      U.prompt.textContent = FC ? T("The forecast is from " + shortDate(FC.issued) + ". Update it for today's weather.",
+        "Ramalan ini dari " + shortDate(FC.issued) + ". Kemas kini untuk cuaca hari ini.")
+        : T("No forecast yet. Run Update forecast.", "Belum ada ramalan. Jalankan Kemas kini ramalan.");
     }
   }
-  const mins = (sec, pct) => (sec == null || (pct === 0 && !sec) ? "estimating time" :
-    sec >= 90 ? "about " + Math.round(sec / 60) + " min left" : sec > 15 ? "under 2 min left" : "almost done");
+  const mins = (sec, pct) => (sec == null || (pct === 0 && !sec) ? T("estimating time", "menganggar masa") :
+    sec >= 90 ? T("about " + Math.round(sec / 60) + " min left", "kira-kira " + Math.round(sec / 60) + " minit lagi")
+      : sec > 15 ? T("under 2 min left", "kurang 2 minit lagi") : T("almost done", "hampir siap"));
   function showJob(j) {
     const run = $("update-run");
     if (!j.name) { run.hidden = true; $("update-details").hidden = true; return; }
@@ -741,12 +946,13 @@
     $("update-pct").textContent = bar.value + "%";
     if (j.running) {
       $("update-eta").textContent = mins(j.eta, bar.value);
-      U.progress.textContent = (j.name === "full" ? "Full data update" : "Updating forecast") + ": " +
-        (j.phase || "working") + (j.steps > 1 ? " (step " + j.step + " of " + j.steps + ")" : "") + ".";
+      U.progress.textContent = (j.name === "full" ? T("Full data update", "Kemas kini data penuh") : T("Updating forecast", "Mengemas kini ramalan")) + ": " +
+        (j.phase || T("working", "sedang berjalan")) + (j.steps > 1 ? T(" (step " + j.step + " of " + j.steps + ")", " (langkah " + j.step + " daripada " + j.steps + ")") : "") + ".";
     } else {
-      $("update-eta").textContent = j.ok ? "done" : "stopped";
-      U.progress.textContent = j.ok ? "Updated at " + j.finished + "." :
-        "The update stopped with an error at " + j.finished + ". The previous data is still shown; open Show details to see why.";
+      $("update-eta").textContent = j.ok ? T("done", "siap") : T("stopped", "berhenti");
+      U.progress.textContent = j.ok ? T("Updated at ", "Dikemas kini pada ") + j.finished + "." :
+        T("The update stopped with an error at " + j.finished + ". The previous data is still shown; open Show details to see why.",
+          "Kemas kini berhenti kerana ralat pada " + j.finished + ". Data sebelumnya masih dipaparkan; buka log kemas kini untuk melihat sebabnya.");
       if (!j.ok) $("update-details").open = true;
     }
     U.log.textContent = j.lines.join("\n");
@@ -763,16 +969,19 @@
       if (!st.job.running && polling) {
         clearInterval(polling);
         polling = null;
-        if (st.job.ok) { U.progress.textContent = "Done. Loading the new data..."; setTimeout(() => location.reload(), 1500); }
+        if (st.job.ok) { U.progress.textContent = T("Done. Loading the new data...", "Siap. Memuatkan data baharu..."); setTimeout(() => location.reload(), 1500); }
       }
     }).catch(() => {
-      U.status.textContent = "The update server is not responding. Close this page and start it again with Start Dashboard.bat.";
+      U.status.textContent = T("The update server is not responding. Close this page and start it again with Start Dashboard.bat.",
+        "Pelayan kemas kini tidak bertindak balas. Tutup halaman ini dan mulakan semula dengan Start Dashboard.bat.");
       setButtons(false);
     });
   }
   function start(mode) {
-    if (mode === "full" && !window.confirm("A full data update downloads new ETS ridership and weather, rebuilds the " +
-      "dataset and retrains the forecast model. It takes about 30 to 60 minutes. Start now?")) return;
+    if (mode === "full" && !window.confirm(T("A full data update downloads new ETS ridership and weather, rebuilds the " +
+      "dataset and retrains the forecast model. It takes about 30 to 60 minutes. Start now?",
+      "Kemas kini data penuh memuat turun data penumpang ETS dan cuaca baharu, membina semula set data dan melatih semula " +
+      "model ramalan. Ia mengambil masa kira-kira 30 hingga 60 minit. Mulakan sekarang?"))) return;
     setButtons(false);
     U.prompt.hidden = true;
     fetch("/api/update?mode=" + mode, { method: "POST" }).then((r) => r.json()).then((res) => {
@@ -784,10 +993,11 @@
   U.full.addEventListener("click", () => start("full"));
   if (location.protocol === "file:") {
     setButtons(false);
-    U.status.textContent = "Updates are off because this page was opened as a file. Open it with Start Dashboard.bat to update.";
+    U.status.textContent = T("Updates are off because this page was opened as a file. Open it with Start Dashboard.bat to update.",
+      "Kemas kini dimatikan kerana halaman ini dibuka sebagai fail. Buka dengan Start Dashboard.bat untuk mengemas kini.");
     if (FC && FC.issued < new Date().toISOString().slice(0, 10)) {
       U.prompt.hidden = false;
-      U.prompt.textContent = "The forecast is from " + shortDate(FC.issued) + ".";
+      U.prompt.textContent = T("The forecast is from ", "Ramalan ini dari ") + shortDate(FC.issued) + ".";
     }
   } else {
     poll();
@@ -807,7 +1017,33 @@
   const POSTER = VIDEO.replace(".mp4", ".jpg");
   const DONE_KEY = "ets-tour-done";
 
-  const STEPS = [
+  const T = window.ETS_I18N.T;
+  const STEPS = window.ETS_I18N.ms ? [
+    ["#district", "1. Pilih daerah",
+     "Pilih kawasan tempat penumpang menaiki kereta api, contohnya Kuala Lumpur atau Kinta (Ipoh)."],
+    [".date-row", "2. Pilih tarikh",
+     "Taip tarikh, atau gunakan anak panah ‹ › untuk bergerak sehari. Hari lepas turut menunjukkan apa yang sebenarnya berlaku; " +
+     "hari akan datang ialah ramalan."],
+    ["#predict", "3. Tekan Ramal", "Jawapan dipaparkan di bawah."],
+    ["#hx .k27", "4. Apa: baca empat angka",
+     "<b>Ramalan perjalanan</b> bagi hari itu, sejauh mana ia lebih sibuk atau kurang sibuk berbanding hari <b>biasa</b> yang sama dalam minggu, " +
+     "<b>tahap permintaan</b> (Kurang sibuk, Biasa, Lebih sibuk atau Lonjakan, diisi biru) dan bahagian daerah daripada seluruh laluan. " +
+     "Bagi hari lepas, angka terakhir ialah perjalanan <b>sebenar</b>."],
+    ["#hx .st28", "5. Tiga minggu sekitarnya",
+     "Tajuk menyatakan perkara penting dalam carta. Biru: ramalan perjalanan. Kelabu: hari biasa, jadi jaraknya ialah lonjakan. " +
+     "Hitam: apa yang sebenarnya berlaku (hari lepas). <b>1</b> menandakan hari dipilih dan <b>2</b> puncaknya."],
+    ["#why", "6. Mengapa: lihat sebabnya",
+     "Baca dari atas ke bawah: ia bermula pada paras asas daerah, setiap bar ialah satu sebab yang menambah perjalanan " +
+     "(<b>biru tua</b>, contohnya cuti umum) atau mengurangkannya (<b>kelabu</b>), dan ia berakhir pada ramalan. Bar terpanjang ialah sebab utama."],
+    ["#todo", "7. Bagaimana: apa perlu dibuat", "Cadangan tindakan untuk kakitangan stesen dan kereta api pada hari itu. Cadangan pertama juga menjadi tajuk halaman."],
+    ["#sx", "8. Seluruh laluan ke hadapan",
+     "Tab Lonjakan akan datang: di mana perlu menambah kapasiti dahulu, empat angka bagi seluruh laluan ETS, kemudian satu carta setiap hari akan datang dengan puncak perayaan bernombor.", "surges"],
+    ["#extra-map", "9. Di mana lonjakan berlaku",
+     "Hari paling sibuk akan datang bagi setiap daerah sebagai senarai bar tersusun dan pada peta laluan ETS: bulatan lebih besar bermakna lebih banyak perjalanan tambahan. Klik satu untuk membuka hari itu.", "surges"],
+    ["#dx", "10. Cara ia berfungsi dan ketepatannya",
+     "Tab Data & model: bagaimana data menjadi ramalan, empat sumber data dan ketepatannya. " +
+     "Tarikh data terkini sentiasa dipaparkan di sebelah tab; ramalan dikemas kini sendiri setiap pagi.", "data"],
+  ] : [
     ["#district", "1. Choose a district",
      "Pick the area where passengers get on the train, for example Kuala Lumpur or Kinta (Ipoh)."],
     [".date-row", "2. Choose a date",
@@ -879,10 +1115,10 @@
     const show = () => {
       const [sel, title, text, view] = steps[i], last = i === steps.length - 1;
       if (window.ETS_TAB) window.ETS_TAB(view || "day");
-      tip.innerHTML = '<p class="n">STEP ' + (i + 1) + " OF " + steps.length + "</p><h4>" + title + "</h4><p>" + text + "</p>" +
-        '<p class="row">' + (last ? "" : '<button type="button" class="skip">Skip tour</button>') +
-        (i ? '<button type="button" class="back">Back</button>' : "") +
-        '<button type="button" class="go">' + (last ? "Done" : "Next") + "</button></p>";
+      tip.innerHTML = '<p class="n">' + T("STEP ", "LANGKAH ") + (i + 1) + T(" OF ", " DARIPADA ") + steps.length + "</p><h4>" + title + "</h4><p>" + text + "</p>" +
+        '<p class="row">' + (last ? "" : '<button type="button" class="skip">' + T("Skip tour", "Langkau lawatan") + "</button>") +
+        (i ? '<button type="button" class="back">' + T("Back", "Kembali") + "</button>" : "") +
+        '<button type="button" class="go">' + (last ? T("Done", "Selesai") : T("Next", "Seterusnya")) + "</button></p>";
       tip.querySelector(".go").onclick = () => (last ? finish() : (i++, show()));
       const b = tip.querySelector(".back"); if (b) b.onclick = () => { i--; show(); };
       const k = tip.querySelector(".skip"); if (k) k.onclick = finish;
@@ -921,23 +1157,24 @@
 document.documentElement.dataset.pv="d31";
 (function(){
   
-  var $=function(i){return document.getElementById(i)};
+  var $=function(i){return document.getElementById(i)}, I18=window.ETS_I18N, TR=I18.T;
   var hero=document.createElement("section"); hero.id="hero"; hero.dataset.tab="day";
   hero.innerHTML='<p id="hero-kicker"></p><h1 id="hero-title"></h1><p id="hero-sub"></p>';
   $("main").insertBefore(hero,$("layer-input"));
+  // reads the status class and the weekday stored by render(), never the (translated) text
   function upd(){
-    var d=$("b-district").textContent, dt=$("b-date").textContent, st=$("b-status").textContent,
-        p=$("b-pred").textContent, ch=$("b-change").textContent, lab=$("b-compare-label").textContent.replace("Compared with a ","");
-    if(!d||!p) return;
-    var m=dt.match(/^(\w+), (\d+) (\w+) (\d+)/), short=m?m[1].slice(0,3)+" "+m[2]+" "+m[3].slice(0,3)+" "+m[4]:dt;
-    var s=st.toLowerCase(), t;
-    if(/surge/.test(s)) t=d+" expects a surge on "+short;
-    else if(/busier/.test(s)) t=d+" will be busier than usual on "+short;
-    else if(/quiet/.test(s)) t=d+" will be quieter than usual on "+short;
-    else t=d+" looks like a normal day on "+short;
-    $("hero-kicker").textContent="Day forecast · "+$("b-state").textContent;
+    var d=$("b-district").textContent, date=$("date").value, cls=$("b-status").className,
+        p=$("b-pred").textContent, ch=$("b-change").textContent, wd=$("b-compare-label").dataset.wd||"";
+    if(!d||!p||!date) return;
+    var short=I18.sdate(date), t;
+    if(/surge/.test(cls)) t=TR(d+" expects a surge on "+short, d+" dijangka mengalami lonjakan pada "+short);
+    else if(/busy/.test(cls)) t=TR(d+" will be busier than usual on "+short, d+" akan lebih sibuk daripada biasa pada "+short);
+    else if(/quiet/.test(cls)) t=TR(d+" will be quieter than usual on "+short, d+" akan kurang sibuk daripada biasa pada "+short);
+    else t=TR(d+" looks like a normal day on "+short, d+" dijangka seperti hari biasa pada "+short);
+    $("hero-kicker").textContent=TR("Day forecast · ","Ramalan harian · ")+$("b-state").textContent;
     $("hero-title").textContent=t;
-    $("hero-sub").innerHTML="<b>"+p+" trips</b> predicted, <b>"+ch+"</b> compared with a "+lab+".";
+    $("hero-sub").innerHTML=TR("<b>"+p+" trips</b> predicted, <b>"+ch+"</b> compared with a normal "+wd+".",
+      "<b>"+p+" perjalanan</b> diramal, <b>"+ch+"</b> berbanding hari "+wd+" biasa.");
   }
   new MutationObserver(upd).observe($("b-pred"),{childList:true,characterData:true,subtree:true});
   upd();
@@ -945,6 +1182,7 @@ document.documentElement.dataset.pv="d31";
 
 (function(){
   var N=31;
+  var I18=window.ETS_I18N, TR=I18.T;
   var $=function(i){return document.getElementById(i)}, F=window.ETS_FORECAST, ED=window.ETS_DATA,
     // past days from data.js (actual trips kept as .act) followed by the forecast days from forecast.js
     rows=ED.rows.map(function(r){var x=[r[0],ED.districts[r[1]].name,r[3],r[4],r[5],r[6],r[7],r[8],r[9]];x.act=r[2];return x}).concat(F.rows);
@@ -955,21 +1193,23 @@ document.documentElement.dataset.pv="d31";
    cloud:'<svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/></svg>',
    clock:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
    person:'<svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.2"/><path d="M6 22v-7a6 6 0 0 1 12 0v7z"/></svg>'};
-  function icon(t){t=t.toLowerCase();if(/coach|service|capacity/.test(t))return I.train;if(/staff|counter/.test(t))return I.staff;if(/weather|rain/.test(t))return I.cloud;if(/festive|return|travel|eve/.test(t))return I.arrows;return I.clock;}
-  function short(t){var s=t.split(/: |; |, and |\. /)[0];return s.replace(/ on departures from .*$/,"").replace(/^This far ahead the weather is a monthly average$/,"Weather is a monthly average for now");}
+  // English and Malay keywords (the actions are written in the chosen language)
+  function icon(t){t=t.toLowerCase();if(/coach|service|capacity|koc|perkhidmatan|kapasiti/.test(t))return I.train;if(/staff|counter|kakitangan|kaunter/.test(t))return I.staff;if(/weather|rain|cuaca|hujan/.test(t))return I.cloud;if(/festive|return|travel|eve|perjalanan|pulang|ambang|perayaan/.test(t))return I.arrows;return I.clock;}
+  function short(t){var s=t.split(/: |; |, and |, dan |\. /)[0];return s.replace(/ on departures from .*$/,"").replace(/ bagi perlepasan dari .*$/,"")
+    .replace(/^This far ahead the weather is a monthly average$/,"Weather is a monthly average for now").replace(/^Sejauh ini ke hadapan cuaca ialah purata bulanan$/,"Cuaca masih purata bulanan buat masa ini");}
   function data(){
     var d=$("b-district").textContent, date=$("date").value, row=null, net=0, all=[];
     rows.forEach(function(r){ if(r[0]===date){ net+=r[2]; all.push(r); if(nm(r)===d) row=r; } });
     var ser=rows.filter(function(r){return nm(r)===d}), i0=ser.findIndex(function(r){return r[0]===date});
     var cls=$("b-status").className.replace("status","").trim();
     return {d:d,date:date,row:row,net:net,all:all,ser:ser,i0:i0,st:$("b-status").textContent,cls:cls,lvl:({quiet:0,busy:2,surge:3})[cls]!=null?({quiet:0,busy:2,surge:3})[cls]:1, act:(row&&row.act!=null)?row.act:null,
-      pred:row?row[2]:0, norm:row?row[3]:0, pct:row?(row[2]/row[3]-1)*100:0, wd:($("b-compare-label").textContent.match(/normal (\w+)/)||[,"day"])[1],
-      ddate:$("b-date").textContent, sdate:$("b-date").textContent.replace(/(\w+), (\d+) (\w+) (\d+)/,function(m,a,b,c){return a.slice(0,3)+" "+b+" "+c.slice(0,3)})};
+      pred:row?row[2]:0, norm:row?row[3]:0, pct:row?(row[2]/row[3]-1)*100:0, wd:$("b-compare-label").dataset.wd||TR("day","hari"),
+      ddate:$("b-date").textContent, sdate:date?I18.sdate(date):""};
   }
   function win(D,n){var a=Math.max(0,D.i0-Math.floor(n/2));return {a:a,w:D.ser.slice(a,a+n),k:D.i0-a};}
-  function scale(D){return '<div class="scale">'+["Quieter","Normal","Busier","Surge"].map(function(t,j){return '<span class="'+(j===D.lvl?"on":"")+'">'+t+'</span>'}).join("")+'</div>';}
+  function scale(D){return '<div class="scale">'+(I18.ms?["Kurang sibuk","Biasa","Lebih sibuk","Lonjakan"]:["Quieter","Normal","Busier","Surge"]).map(function(t,j){return '<span class="'+(j===D.lvl?"on":"")+'">'+t+'</span>'}).join("")+'</div>';}
   var hx=document.createElement("div"); hx.id="hx"; $("layer-output").insertBefore(hx,$("readout"));
-  var lg=document.createElement("p"); lg.className="wf-legend"; lg.innerHTML='<i class="lg-up"></i>adds trips <i class="lg-down"></i>removes trips <i class="lg-end"></i>prediction'; $("shap-figure").appendChild(lg);
+  var lg=document.createElement("p"); lg.className="wf-legend"; lg.innerHTML=TR('<i class="lg-up"></i>adds trips <i class="lg-down"></i>removes trips <i class="lg-end"></i>prediction','<i class="lg-up"></i>menambah perjalanan <i class="lg-down"></i>mengurangkan perjalanan <i class="lg-end"></i>ramalan'); $("shap-figure").appendChild(lg);
   var R={};
   var pctOf=function(r){return (r[2]/r[3]-1)*100}, pf=function(p){return (p>0?"+":"")+Math.round(p)+"%"};
   function lineChart(D,W,H,opt){opt=opt||{};var o=win(D,opt.n||21),w=o.w;if(w.length<2)return'';var vals=[];w.forEach(function(r){vals.push(r[2],r[3]);if(r.act!=null)vals.push(r.act)});var wa=w.map(function(r,j){return r.act!=null?j:-1}).filter(function(j){return j>=0});
@@ -977,37 +1217,43 @@ document.documentElement.dataset.pv="d31";
     var L=opt.l||10,Rr=opt.r||10,T=opt.t||10,B=opt.b||24,X=function(j){return L+j*((W-L-Rr)/(w.length-1))},Y=function(v){return T+(mx-v)/(mx-mn)*(H-T-B)};
     var s='<svg viewBox="0 0 '+W+' '+H+'" class="lc">';
     if(opt.area) s+='<path class="lc-a" d="M'+X(0)+' '+(H-B)+' '+w.map(function(r,j){return 'L'+X(j)+' '+Y(r[2])}).join(' ')+' L'+X(w.length-1)+' '+(H-B)+'Z"/>';
-    s+='<polyline class="lc-n" points="'+w.map(function(r,j){return X(j)+","+Y(r[3])}).join(" ")+'"/>'+(wa.length>1?'<polyline class="lc-act" points="'+wa.map(function(j){return X(j)+","+Y(w[j].act)}).join(" ")+'"/><text class="an-t" x="'+(X(wa[wa.length-1])+6)+'" y="'+(Y(w[wa[wa.length-1]].act)+16)+'">actual</text>':'')+'<polyline class="lc-p" points="'+w.map(function(r,j){return X(j)+","+Y(r[2])}).join(" ")+'"/>';
+    s+='<polyline class="lc-n" points="'+w.map(function(r,j){return X(j)+","+Y(r[3])}).join(" ")+'"/>'+(wa.length>1?'<polyline class="lc-act" points="'+wa.map(function(j){return X(j)+","+Y(w[j].act)}).join(" ")+'"/><text class="an-t" x="'+(X(wa[wa.length-1])+6)+'" y="'+(Y(w[wa[wa.length-1]].act)+16)+'">'+TR("actual","sebenar")+'</text>':'')+'<polyline class="lc-p" points="'+w.map(function(r,j){return X(j)+","+Y(r[2])}).join(" ")+'"/>';
     s+='<line class="lc-k" x1="'+X(o.k)+'" x2="'+X(o.k)+'" y1="'+T+'" y2="'+(H-B)+'"/><circle class="lc-d" cx="'+X(o.k)+'" cy="'+Y(w[o.k][2])+'" r="6"/>';
-    w.forEach(function(r,j){if(j%5===0||j===o.k)s+='<text class="lc-t'+(j===o.k?' on':'')+'" x="'+X(j)+'" y="'+(H-6)+'" text-anchor="middle">'+(+r[0].slice(8))+' '+(["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+r[0].slice(5,7)-1])+'</text>';});
+    w.forEach(function(r,j){if(j%5===0||j===o.k)s+='<text class="lc-t'+(j===o.k?' on':'')+'" x="'+X(j)+'" y="'+(H-6)+'" text-anchor="middle">'+(+r[0].slice(8))+' '+I18.MON3[+r[0].slice(5,7)-1]+'</text>';});
     if(opt.ann){ var pk=0;w.forEach(function(r,j){if(r[2]>w[pk][2])pk=j});
       var fx=-1;w.forEach(function(r,j){if(fx<0&&r[7])fx=j});
       var lab=function(j,t,n,dy){return '<circle class="an-c" cx="'+X(j)+'" cy="'+Y(w[j][2])+'" r="13"/><text class="an-n" x="'+X(j)+'" y="'+(Y(w[j][2])+5)+'" text-anchor="middle">'+n+'</text><text class="an-t" x="'+X(j)+'" y="'+(Y(w[j][2])+dy)+'" text-anchor="middle">'+t+'</text>'};
-      s+='<text class="an-t" x="'+(X(w.length-1)+4)+'" y="'+(Y(w[w.length-1][3])+4)+'">normal day</text>';
-      if(pk!==o.k) s+=lab(pk,"peak",2,-22);
-      s+=lab(o.k,"this day",1,36);
+      s+='<text class="an-t" x="'+(X(w.length-1)+4)+'" y="'+(Y(w[w.length-1][3])+4)+'">'+TR("normal day","hari biasa")+'</text>';
+      if(pk!==o.k) s+=lab(pk,TR("peak","puncak"),2,-22);
+      s+=lab(o.k,TR("this day","hari ini"),1,36);
     }
     return s+'</svg>';}
-  function insightTitle(D){var o=win(D,21),w=o.w;if(D.act!=null){var e=(D.pred-D.act)/D.act*100;return 'Actual trips were '+fmt(D.act)+': the forecast was '+Math.abs(e).toFixed(0)+'% '+(e>=0?'over':'under');}
+  function insightTitle(D){var o=win(D,21),w=o.w;if(D.act!=null){var e=(D.pred-D.act)/D.act*100;
+      return TR('Actual trips were '+fmt(D.act)+': the forecast was '+Math.abs(e).toFixed(0)+'% '+(e>=0?'over':'under'),
+        'Perjalanan sebenar ialah '+fmt(D.act)+': ramalan '+(e>=0?'terlebih ':'terkurang ')+Math.abs(e).toFixed(0)+'%');}
     var pk=0;w.forEach(function(r,j){if(r[2]>w[pk][2])pk=j});var dd=Math.round((new Date(w[pk][0])-new Date(D.date))/864e5);
-    if(pk===o.k) return 'This is the busiest day of the three weeks';
-    return 'Demand peaks '+Math.abs(dd)+' day'+(Math.abs(dd)>1?'s':'')+' '+(dd>0?'later':'earlier')+', at '+fmt(w[pk][2])+' trips on '+(+w[pk][0].slice(8))+' '+MON3[+w[pk][0].slice(5,7)-1];}
-  var MON3=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    if(pk===o.k) return TR('This is the busiest day of the three weeks','Ini hari paling sibuk dalam tiga minggu ini');
+    var on=(+w[pk][0].slice(8))+' '+I18.MON3[+w[pk][0].slice(5,7)-1];
+    return TR('Demand peaks '+Math.abs(dd)+' day'+(Math.abs(dd)>1?'s':'')+' '+(dd>0?'later':'earlier')+', at '+fmt(w[pk][2])+' trips on '+on,
+      'Permintaan memuncak '+Math.abs(dd)+' hari '+(dd>0?'kemudian':'lebih awal')+', iaitu '+fmt(w[pk][2])+' perjalanan pada '+on);}
   R[31]=function(D){var past=D.act!=null;
-    var k4=past?'<div><p class="lab">Actual trips</p><p class="big">'+fmt(D.act)+'</p></div>'
-               :'<div><p class="lab">Share of the ETS line</p><p class="big">'+Math.round(D.pred/D.net*100)+'%</p><p class="cap">of '+fmt(D.net)+' trips that day</p></div>';
-    return '<h3 class="sec">What: the forecast</h3><div class="k27"><div class="k1"><p class="lab">Predicted trips</p><p class="big">'+fmt(D.pred)+'</p></div><div><p class="lab">vs a normal '+D.wd+'</p><p class="big">'+pf(D.pct)+'</p><p class="cap">normal '+D.wd+': '+fmt(D.norm)+'</p></div><div><p class="lab">Demand level</p>'+scale(D)+'</div>'+k4+'</div>'+
-     '<div class="card st28"><h3 class="ttl">'+insightTitle(D)+'</h3><p class="key"><i class="kp"></i>predicted <i class="kn"></i>normal '+D.wd+(past?' <i class="ka"></i>actual':'')+'</p>'+lineChart(D,innerWidth<760?640:1100,innerWidth<760?360:260,{ann:1,l:20,r:90,t:40,b:30})+'</div>';};
-  function relabel(){ document.querySelectorAll("#factors svg text").forEach(function(t){ if(/^Normal level for /.test(t.textContent)) t.textContent=t.textContent.replace(/^Normal level for /,"Base level, ")+" (all days)"; });
-    var ft=$("factor-total"); if(ft&&/normal level/.test(ft.textContent)) ft.textContent=ft.textContent.replace("normal level","base level");
+    var k4=past?'<div><p class="lab">'+TR("Actual trips","Perjalanan sebenar")+'</p><p class="big">'+fmt(D.act)+'</p></div>'
+               :'<div><p class="lab">'+TR("Share of the ETS line","Bahagian laluan ETS")+'</p><p class="big">'+Math.round(D.pred/D.net*100)+'%</p><p class="cap">'+TR("of "+fmt(D.net)+" trips that day","daripada "+fmt(D.net)+" perjalanan hari itu")+'</p></div>';
+    return '<h3 class="sec">'+TR("What: the forecast","Apa: ramalan")+'</h3><div class="k27"><div class="k1"><p class="lab">'+TR("Predicted trips","Ramalan perjalanan")+'</p><p class="big">'+fmt(D.pred)+'</p></div><div><p class="lab">'+TR("vs a normal "+D.wd,"berbanding "+D.wd+" biasa")+'</p><p class="big">'+pf(D.pct)+'</p><p class="cap">'+TR("normal "+D.wd,D.wd+" biasa")+': '+fmt(D.norm)+'</p></div><div><p class="lab">'+TR("Demand level","Tahap permintaan")+'</p>'+scale(D)+'</div>'+k4+'</div>'+
+     '<div class="card st28"><h3 class="ttl">'+insightTitle(D)+'</h3><p class="key"><i class="kp"></i>'+TR("predicted","ramalan")+' <i class="kn"></i>'+TR("normal "+D.wd,D.wd+" biasa")+(past?' <i class="ka"></i>'+TR("actual","sebenar"):'')+'</p>'+lineChart(D,innerWidth<760?640:1100,innerWidth<760?360:260,{ann:1,l:20,r:90,t:40,b:30})+'</div>';};
+  // relabel the waterfall's first row and the headings (patterns for both languages)
+  var NL=TR("Normal level for ","Paras biasa bagi "), BL=TR("Base level, ","Paras asas, "), ALL=TR(" (all days)"," (semua hari)");
+  function relabel(){ document.querySelectorAll("#factors svg text").forEach(function(t){ if(t.textContent.indexOf(NL)===0) t.textContent=BL+t.textContent.slice(NL.length)+ALL; });
+    var ft=$("factor-total"), nl=TR("normal level","paras biasa"); if(ft&&ft.textContent.indexOf(nl)>=0) ft.textContent=ft.textContent.replace(nl,TR("base level","paras asas"));
     var names=[].filter.call(document.querySelectorAll("#factors svg text.wf-name"),function(t){return !t.classList.contains("wf-key")}).map(function(t){return t.textContent}),
         vals=[].filter.call(document.querySelectorAll("#factors svg text.wf-val"),function(t){return !t.classList.contains("wf-key")}).map(function(t){return +t.textContent.replace(/[−–]/,"-").replace(/[+,]/g,"")}),bi=-1;
-    vals.forEach(function(v,i){if(v>0&&(bi<0||v>vals[bi])&&!/^Other/.test(names[i]))bi=i});
-    $("h-why").textContent=bi<0?"Why: no condition adds trips on this day":"Why: "+names[bi].replace(/ \(.*\)$/,"")+" adds the most (+"+fmt(vals[bi])+" trips)";
-    $("h-todo").textContent="How: recommended action"; }
+    vals.forEach(function(v,i){if(v>0&&(bi<0||v>vals[bi])&&!/^(Other|Keadaan lain)/.test(names[i]))bi=i});
+    $("h-why").textContent=bi<0?TR("Why: no condition adds trips on this day","Mengapa: tiada keadaan yang menambah perjalanan pada hari ini")
+      :TR("Why: "+names[bi].replace(/ \(.*\)$/,"")+" adds the most (+"+fmt(vals[bi])+" trips)","Mengapa: "+names[bi].replace(/ \(.*\)$/,"")+" paling banyak menambah (+"+fmt(vals[bi])+" perjalanan)");
+    $("h-todo").textContent=TR("How: recommended action","Bagaimana: tindakan disyorkan"); }
   function draw(){ var D=data(); setTimeout(relabel,50); if(!D.d||!D.row){ hx.innerHTML=''; return; }
-    var a1=document.querySelector("#actions li"),ta=a1?short(a1.title||a1.textContent):"Run the normal timetable";
-    $("hero-kicker").textContent=D.st+" · "+D.d; $("hero-title").textContent=ta+" on "+D.sdate;
+    var a1=document.querySelector("#actions li"),ta=a1?short(a1.title||a1.textContent):TR("Run the normal timetable","Jalankan jadual biasa");
+    $("hero-kicker").textContent=D.st+" · "+D.d; $("hero-title").textContent=ta+TR(" on "," pada ")+D.sdate;
     hx.innerHTML=R[N](D);
     [].forEach.call($("actions").children,function(li){ if(li.dataset.done) return; var t=li.textContent; li.dataset.done=1; li.title=t;
       var ti=short(t), rest=t.indexOf(ti)===0?t.slice(ti.length).replace(/^[:;,.]?\s*(and\s+)?/,""):t; rest=rest.charAt(0).toUpperCase()+rest.slice(1);
@@ -1022,7 +1268,8 @@ document.documentElement.dataset.pv="d31";
   document.documentElement.classList.add("v3");
   var $=function(i){return document.getElementById(i)}, F=window.ETS_FORECAST, rows=F.rows, D=window.ETS_DATA, DS=D.dataset, M=D.metrics;
   var fmt=function(n){return Math.round(n).toLocaleString("en-US")}, nm=function(r){return r[1].replace("W.P. ","")};
-  var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], sd=function(iso){return (+iso.slice(8))+" "+MON[+iso.slice(5,7)-1]};
+  var I18=window.ETS_I18N, TR=I18.T;
+  var MON=I18.MON3, sd=function(iso){return (+iso.slice(8))+" "+MON[+iso.slice(5,7)-1]};
   var ic={rail:'<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l1.5-4M15 21l-1.5-4"/></svg>',
     cloud:'<svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/></svg>',
     people:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/></svg>',
@@ -1048,33 +1295,37 @@ document.documentElement.dataset.pv="d31";
     s+='<polyline class="tc-n" points="'+dates.map(function(d,j){return X(j)+','+Y(tot[d].n)}).join(' ')+'"/><polyline class="tc-p" points="'+dates.map(function(d,j){return X(j)+','+Y(tot[d].p)}).join(' ')+'"/>';
     [mn+(mx-mn)*.2,mn+(mx-mn)*.6].forEach(function(v){var r=Math.round(v/1000)*1000;s+='<text class="tc-y" x="'+(L-6)+'" y="'+(Y(r)+4)+'" text-anchor="end">'+(r/1000)+'k</text>'});
     dates.forEach(function(d,j){if(d.slice(8)==="01"||j===0)s+='<text class="tc-x" x="'+X(j)+'" y="'+(H-8)+'">'+sd(d)+'</text>'});
-    s+='<text class="tc-ll" x="'+(X(dates.length-1)+4)+'" y="'+(Y(tot[dates[dates.length-1]].n)+4)+'">normal</text>';
+    s+='<text class="tc-ll" x="'+(X(dates.length-1)+4)+'" y="'+(Y(tot[dates[dates.length-1]].n)+4)+'">'+TR("normal","biasa")+'</text>';
     if(opt.ann){var seen={},n=0;dates.forEach(function(d,j){var f=tot[d].f;if(!f||seen[f])return;var grp=dates.filter(function(x){return tot[x].f===f});var pk=grp.reduce(function(a,x){return tot[x].p>tot[a].p?x:a},grp[0]);seen[f]=1;n++;var k=dates.indexOf(pk);
-      s+='<circle class="an-c" cx="'+X(k)+'" cy="'+Y(tot[pk].p)+'" r="13"/><text class="an-n" x="'+X(k)+'" y="'+(Y(tot[pk].p)+5)+'" text-anchor="middle">'+n+'</text><text class="an-t" x="'+(X(k)<W*0.4?X(k)+18:X(k)-18)+'" y="'+(Y(tot[pk].p)-6)+'" text-anchor="'+(X(k)<W*0.4?'start':'end')+'">'+f+' peak · '+sd(pk)+'</text>'});}
-    else{var k=dates.indexOf(busiest);s+='<circle class="tc-d" cx="'+X(k)+'" cy="'+Y(tot[busiest].p)+'" r="6"/><text class="an-t" x="'+(X(k)-10)+'" y="'+(Y(tot[busiest].p)-10)+'" text-anchor="end">Busiest: '+fmt(tot[busiest].p)+' trips · '+sd(busiest)+'</text>';}
+      s+='<circle class="an-c" cx="'+X(k)+'" cy="'+Y(tot[pk].p)+'" r="13"/><text class="an-n" x="'+X(k)+'" y="'+(Y(tot[pk].p)+5)+'" text-anchor="middle">'+n+'</text><text class="an-t" x="'+(X(k)<W*0.4?X(k)+18:X(k)-18)+'" y="'+(Y(tot[pk].p)-6)+'" text-anchor="'+(X(k)<W*0.4?'start':'end')+'">'+TR(f+' peak · ','Puncak '+f+' · ')+sd(pk)+'</text>'});}
+    else{var k=dates.indexOf(busiest);s+='<circle class="tc-d" cx="'+X(k)+'" cy="'+Y(tot[busiest].p)+'" r="6"/><text class="an-t" x="'+(X(k)-10)+'" y="'+(Y(tot[busiest].p)-10)+'" text-anchor="end">'+TR('Busiest: ','Paling sibuk: ')+fmt(tot[busiest].p)+TR(' trips · ',' perjalanan · ')+sd(busiest)+'</text>';}
     return s+'</svg>';}
   // ---------- data & model view (shared, visual) ----------
   function dataView(){var tp=DS.trainPeriod,te=DS.testPeriod,t0=new Date("2023-01-01"),fc0=F.rows[0][0],fc1=F.rows[F.rows.length-1][0],t1=new Date(fc1>"2026-12-31"?fc1:"2026-12-31"),f=function(d){return (new Date(d)-t0)/(t1-t0)*100};
     var acc=function(v,c,l){return '<div class="ab"><span>'+l+'</span><i><b class="'+c+'" style="width:'+(v/25*100)+'%"></b></i><em>'+v+'%</em></div>'};
     return '<div class="dxg">'+
-     '<div class="card dx-src"><p class="lab">4 data sources</p><div class="srcs">'+[[ic.rail,"ETS ridership","data.gov.my"],[ic.cloud,"Weather","Open-Meteo"],[ic.people,"Population & income","DOSM"],[ic.cal,"Public holidays","Federal & state"]].map(function(x){return '<div class="src"><span class="si">'+x[0]+'</span><b>'+x[1]+'</b><small>'+x[2]+'</small></div>'}).join('')+'</div></div>'+
-     '<div class="card dx-pipe"><p class="lab">From raw data to an explained forecast</p><div class="pipe">'+[[ic.clean,"Clean & join",fmt(DS.studyRows)+" district-days"],[ic.split,"Split by date","80% train · 20% test"],[ic.tree,"Random Forest",DS.params.n_trees+" trees · depth "+DS.params.max_depth],[ic.why,"TreeSHAP","a reason for every number"]].map(function(x,j){return (j?'<i class="arr">→</i>':'')+'<div class="st"><span class="si">'+x[0]+'</span><b>'+x[1]+'</b><small>'+x[2]+'</small></div>'}).join('')+'</div>'+
-       '<div class="tl"><i class="tl-tr" style="left:0;width:'+f(tp[1])+'%">Train '+tp[0].slice(0,4)+' – '+MON[+tp[1].slice(5,7)-1]+' '+tp[1].slice(0,4)+'</i><i class="tl-te" style="left:'+f(te[0])+'%;width:'+(f(te[1])-f(te[0]))+'%">Test</i><i class="tl-fc" style="left:'+f(fc0)+'%;width:'+(100-f(fc0))+'%">Forecast</i></div><div class="tl-x"><span>2023</span><span>2024</span><span>2025</span><span>2026</span></div></div>'+
-     '<div class="card dx-acc"><p class="lab">How accurate?</p><div class="r2"><p class="big">'+M.network_r2+'</p><small>R² on daily network trips (0 to 1, higher is better)</small><i><b style="width:'+(M.network_r2*100)+'%"></b></i></div>'+
-       '<p class="lab" style="margin-top:14px">Error on festive days (lower is better)</p>'+acc(M.festive_mape,"m","This model")+acc(M.naive_festive_mape,"b","Same-weekday average")+
-       '<p class="cap">'+(D.levelCorrection?'Since May 2026 the 2023–2025 model ran about 12% below actual; with the monthly “'+D.levelCorrection.label+'” correction the error is '+D.levelCorrection.network_mape+'% instead of '+D.levelCorrection.frozen_network_mape+'%, and forecasts still run about '+Math.abs(D.levelCorrection.recent_bias_pct)+'% below actual.':'Since May 2026 forecasts run about 12% below actual: read them as a conservative estimate.')+'</p></div></div>';}
+     '<div class="card dx-src"><p class="lab">'+TR("4 data sources","4 sumber data")+'</p><div class="srcs">'+[[ic.rail,TR("ETS ridership","Penumpang ETS"),"data.gov.my"],[ic.cloud,TR("Weather","Cuaca"),"Open-Meteo"],[ic.people,TR("Population & income","Penduduk & pendapatan"),"DOSM"],[ic.cal,TR("Public holidays","Cuti umum"),TR("Federal & state","Persekutuan & negeri")]].map(function(x){return '<div class="src"><span class="si">'+x[0]+'</span><b>'+x[1]+'</b><small>'+x[2]+'</small></div>'}).join('')+'</div></div>'+
+     '<div class="card dx-pipe"><p class="lab">'+TR("From raw data to an explained forecast","Daripada data mentah kepada ramalan yang dijelaskan")+'</p><div class="pipe">'+[[ic.clean,TR("Clean & join","Bersih & gabung"),fmt(DS.studyRows)+TR(" district-days"," hari-daerah")],[ic.split,TR("Split by date","Bahagi ikut tarikh"),TR("80% train · 20% test","80% latihan · 20% ujian")],[ic.tree,"Random Forest",DS.params.n_trees+TR(" trees · depth "," pokok · kedalaman ")+DS.params.max_depth],[ic.why,"TreeSHAP",TR("a reason for every number","sebab bagi setiap angka")]].map(function(x,j){return (j?'<i class="arr">→</i>':'')+'<div class="st"><span class="si">'+x[0]+'</span><b>'+x[1]+'</b><small>'+x[2]+'</small></div>'}).join('')+'</div>'+
+       '<div class="tl"><i class="tl-tr" style="left:0;width:'+f(tp[1])+'%">'+TR("Train ","Latihan ")+tp[0].slice(0,4)+' – '+MON[+tp[1].slice(5,7)-1]+' '+tp[1].slice(0,4)+'</i><i class="tl-te" style="left:'+f(te[0])+'%;width:'+(f(te[1])-f(te[0]))+'%">'+TR("Test","Ujian")+'</i><i class="tl-fc" style="left:'+f(fc0)+'%;width:'+(100-f(fc0))+'%">'+TR("Forecast","Ramalan")+'</i></div><div class="tl-x"><span>2023</span><span>2024</span><span>2025</span><span>2026</span></div></div>'+
+     '<div class="card dx-acc"><p class="lab">'+TR("How accurate?","Sejauh mana tepat?")+'</p><div class="r2"><p class="big">'+M.network_r2+'</p><small>'+TR("R² on daily network trips (0 to 1, higher is better)","R² bagi perjalanan harian rangkaian (0 hingga 1, lebih tinggi lebih baik)")+'</small><i><b style="width:'+(M.network_r2*100)+'%"></b></i></div>'+
+       '<p class="lab" style="margin-top:14px">'+TR("Error on festive days (lower is better)","Ralat pada hari perayaan (lebih rendah lebih baik)")+'</p>'+acc(M.festive_mape,"m",TR("This model","Model ini"))+acc(M.naive_festive_mape,"b",TR("Same-weekday average","Purata hari yang sama"))+
+       '<p class="cap">'+(D.levelCorrection
+         ?TR('Since May 2026 the 2023–2025 model ran about 12% below actual; with the monthly “'+D.levelCorrection.label+'” correction the error is '+D.levelCorrection.network_mape+'% instead of '+D.levelCorrection.frozen_network_mape+'%, and forecasts still run about '+Math.abs(D.levelCorrection.recent_bias_pct)+'% below actual.',
+            'Sejak Mei 2026 model 2023–2025 kira-kira 12% di bawah nilai sebenar; dengan pembetulan bulanan “'+D.levelCorrection.label+'” ralatnya '+D.levelCorrection.network_mape+'% berbanding '+D.levelCorrection.frozen_network_mape+'%, dan ramalan masih kira-kira '+Math.abs(D.levelCorrection.recent_bias_pct)+'% di bawah nilai sebenar.')
+         :TR('Since May 2026 forecasts run about 12% below actual: read them as a conservative estimate.','Sejak Mei 2026 ramalan kira-kira 12% di bawah nilai sebenar: anggap ia sebagai anggaran konservatif.'))+'</p></div></div>';}
   // ---------- surges view per design ----------
-  function kpis(){return '<div class="k27 kx"><div><p class="lab">Surge days ahead</p><p class="big">'+fut.filter(function(r){return r[2]/r[3]-1>=.15}).length+'</p><p class="cap">district-days 15% or more above normal</p></div><div><p class="lab">Busiest day on the line</p><p class="big">'+fmt(tot[busiest].p)+'</p><p class="cap">'+sd(busiest)+'</p></div><div><p class="lab">Extra trips on the busiest day</p><p class="big">+'+fmt(tot[busiest].p-tot[busiest].n)+'</p><p class="cap">whole line, above a normal day</p></div><div><p class="lab">Festive periods ahead</p><p class="big">'+fests.length+'</p><p class="cap">'+(fests.join(' · ')||'none in the forecast')+'</p></div></div>';}
+  function kpis(){return '<div class="k27 kx"><div><p class="lab">'+TR("Surge days ahead","Hari lonjakan akan datang")+'</p><p class="big">'+fut.filter(function(r){return r[2]/r[3]-1>=.15}).length+'</p><p class="cap">'+TR("district-days 15% or more above normal","hari-daerah 15% atau lebih melebihi biasa")+'</p></div><div><p class="lab">'+TR("Busiest day on the line","Hari paling sibuk di laluan")+'</p><p class="big">'+fmt(tot[busiest].p)+'</p><p class="cap">'+sd(busiest)+'</p></div><div><p class="lab">'+TR("Extra trips on the busiest day","Perjalanan tambahan pada hari paling sibuk")+'</p><p class="big">+'+fmt(tot[busiest].p-tot[busiest].n)+'</p><p class="cap">'+TR("whole line, above a normal day","seluruh laluan, melebihi hari biasa")+'</p></div><div><p class="lab">'+TR("Festive periods ahead","Musim perayaan akan datang")+'</p><p class="big">'+fests.length+'</p><p class="cap">'+(fests.join(' · ')||TR('none in the forecast','tiada dalam ramalan'))+'</p></div></div>';}
   var S={};
   S[31]=function(){
-    return '<h3 class="sec">What: the whole line</h3>'+kpis()+'<div class="card st28"><h3 class="ttl">'+(fests.length?fests.join(' and ')+' lift the whole line above a normal day':'No festive period in the forecast')+'</h3><p class="key"><i class="kp"></i>predicted, whole ETS line <i class="kn"></i>normal day <i class="kf"></i>festive period</p>'+totChart(innerWidth<760?640:1100,innerWidth<760?380:280,{ann:1,t:40,r:70})+'</div>';};
-  function dataKpis(){return '<div class="k27 kx"><div><p class="lab">Fit on daily network trips</p><p class="big">R² '+M.network_r2+'</p><p class="cap">2026 validation data</p></div><div><p class="lab">Festive-day error</p><p class="big">'+M.festive_mape+'%</p><p class="cap">vs '+M.naive_festive_mape+'% for a same-weekday average</p></div><div><p class="lab">Training data</p><p class="big">'+fmt(DS.studyRows)+'</p><p class="cap">district-days, '+DS.districts+' districts, '+DS.features+' inputs</p></div><div><p class="lab">Forecast refresh</p><p class="big">06:00</p><p class="cap">daily · model retrained monthly</p></div></div>';}
+    return '<h3 class="sec">'+TR("What: the whole line","Apa: seluruh laluan")+'</h3>'+kpis()+'<div class="card st28"><h3 class="ttl">'+(fests.length?TR(fests.join(' and ')+' lift the whole line above a normal day',fests.join(' dan ')+' menaikkan seluruh laluan melebihi hari biasa'):TR('No festive period in the forecast','Tiada musim perayaan dalam ramalan'))+'</h3><p class="key"><i class="kp"></i>'+TR("predicted, whole ETS line","ramalan, seluruh laluan ETS")+' <i class="kn"></i>'+TR("normal day","hari biasa")+' <i class="kf"></i>'+TR("festive period","musim perayaan")+'</p>'+totChart(innerWidth<760?640:1100,innerWidth<760?380:280,{ann:1,t:40,r:70})+'</div>';};
+  function dataKpis(){return '<div class="k27 kx"><div><p class="lab">'+TR("Fit on daily network trips","Padanan perjalanan harian rangkaian")+'</p><p class="big">R² '+M.network_r2+'</p><p class="cap">'+TR("2026 validation data","data pengesahan 2026")+'</p></div><div><p class="lab">'+TR("Festive-day error","Ralat hari perayaan")+'</p><p class="big">'+M.festive_mape+'%</p><p class="cap">'+TR("vs "+M.naive_festive_mape+"% for a same-weekday average","berbanding "+M.naive_festive_mape+"% bagi purata hari yang sama")+'</p></div><div><p class="lab">'+TR("Training data","Data latihan")+'</p><p class="big">'+fmt(DS.studyRows)+'</p><p class="cap">'+TR("district-days, "+DS.districts+" districts, "+DS.features+" inputs","hari-daerah, "+DS.districts+" daerah, "+DS.features+" input")+'</p></div><div><p class="lab">'+TR("Forecast refresh","Kemas kini ramalan")+'</p><p class="big">06:00</p><p class="cap">'+TR("daily · model retrained monthly","harian · model dilatih semula setiap bulan")+'</p></div></div>';}
   function build(){
     var sx=document.createElement("section"); sx.id="sx"; sx.dataset.tab="surges"; sx.innerHTML=S[N](); $("main").insertBefore(sx,$("extra-peaks"));
     var dx=document.createElement("section"); dx.id="dx"; dx.dataset.tab="data"; dx.innerHTML=(N===31?dataKpis():'')+dataView(); $("main").insertBefore(dx,$("layer-status"));
-    var h=document.createElement("section"); h.className="vhero"; h.dataset.tab="surges"; h.innerHTML='<p id="hk2">Upcoming surges</p><h1>Add capacity first in '+top.k+': +'+fmt(top.e)+' trips on '+sd(top.d)+'</h1>'; $("main").insertBefore(h,sx);
-    var h2=document.createElement("section"); h2.className="vhero"; h2.dataset.tab="data"; h2.innerHTML='<p id="hk3">Data & model</p><h1>Trained on '+fmt(DS.studyRows)+' district-days; '+Math.round((1-M.festive_mape/M.naive_festive_mape)*100)+'% less error on festive days than a simple average</h1>'; $("main").insertBefore(h2,dx);
-    var pt=$("peaks-title"); if(pt) pt.textContent="Busiest day per district, by extra trips";
+    var h=document.createElement("section"); h.className="vhero"; h.dataset.tab="surges"; h.innerHTML='<p id="hk2">'+TR("Upcoming surges","Lonjakan akan datang")+'</p><h1>'+TR('Add capacity first in '+top.k+': +'+fmt(top.e)+' trips on '+sd(top.d),'Tambah kapasiti dahulu di '+top.k+': +'+fmt(top.e)+' perjalanan pada '+sd(top.d))+'</h1>'; $("main").insertBefore(h,sx);
+    var pctLess=Math.round((1-M.festive_mape/M.naive_festive_mape)*100);
+    var h2=document.createElement("section"); h2.className="vhero"; h2.dataset.tab="data"; h2.innerHTML='<p id="hk3">'+TR("Data & model","Data & model")+'</p><h1>'+TR('Trained on '+fmt(DS.studyRows)+' district-days; '+pctLess+'% less error on festive days than a simple average','Dilatih dengan '+fmt(DS.studyRows)+' hari-daerah; '+pctLess+'% kurang ralat pada hari perayaan berbanding purata mudah')+'</h1>'; $("main").insertBefore(h2,dx);
+    var pt=$("peaks-title"); if(pt) pt.textContent=TR("Busiest day per district, by extra trips","Hari paling sibuk setiap daerah, ikut perjalanan tambahan");
     [sx,dx,h,h2].forEach(function(e){e.hidden=(e.dataset.tab!==(window.ETS_TAB||"day"))});
   }
   // tab switching must also show/hide the new sections
