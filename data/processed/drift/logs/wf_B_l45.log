@@ -1,0 +1,11 @@
+B lag 45 2026-02: cutoff 2025-12-18, 22,743 rows (0 from 2026), fit 203s, mean k 1.018
+B lag 45 2026-03: cutoff 2026-01-15, 23,331 rows (315 from 2026), fit 207s, mean k 0.986
+B lag 45 2026-04: cutoff 2026-02-15, 23,982 rows (966 from 2026), fit 213s, mean k 0.994
+B lag 45 2026-05: cutoff 2026-03-17, 24,612 rows (1,596 from 2026), fit 215s, mean k 0.994
+B lag 45 2026-06: cutoff 2026-04-17, 25,263 rows (2,247 from 2026), fit 229s, mean k 1.060
+  TreeSHAP 630 rows in 1041s, additivity max error 2.7e-12; District population 366.9, Median household income 168.4, Day of week 45.2, demand_period 20.7, Mean temperature 16.3, Days since festival 10.5
+B lag 45 2026-07: cutoff 2026-05-17, 25,893 rows (2,877 from 2026), fit 172s, mean k 1.036
+B lag 45 2026-08: cutoff 2026-06-17, 26,544 rows (3,528 from 2026), fit 174s, mean k 1.026
+B lag 45 2026-09: cutoff 2026-07-18, 27,195 rows (4,179 from 2026), fit 179s, mean k 1.017
+B lag 45 2026-10: cutoff 2026-08-17, 27,825 rows (4,809 from 2026), fit 183s, mean k 1.005
+Saved C:\Users\Administrator\GitHub\KTMB-ETS-Ridership-XAI\data\processed\drift\wf_B_l45.csv; total fit time 29.6 min

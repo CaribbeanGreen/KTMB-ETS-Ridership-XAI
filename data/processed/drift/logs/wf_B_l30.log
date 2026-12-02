@@ -1,0 +1,10 @@
+B lag 30 2026-02: cutoff 2026-01-02, 23,058 rows (42 from 2026), fit 203s, mean k 0.998
+B lag 30 2026-03: cutoff 2026-01-30, 23,646 rows (630 from 2026), fit 207s, mean k 0.990
+B lag 30 2026-04: cutoff 2026-03-02, 24,297 rows (1,281 from 2026), fit 212s, mean k 1.001
+B lag 30 2026-05: cutoff 2026-04-01, 24,927 rows (1,911 from 2026), fit 215s, mean k 1.033
+B lag 30 2026-06: cutoff 2026-05-02, 25,578 rows (2,562 from 2026), fit 224s, mean k 1.055
+B lag 30 2026-07: cutoff 2026-06-01, 26,208 rows (3,192 from 2026), fit 266s, mean k 1.008
+B lag 30 2026-08: cutoff 2026-07-02, 26,859 rows (3,843 from 2026), fit 259s, mean k 1.000
+B lag 30 2026-09: cutoff 2026-08-02, 27,510 rows (4,494 from 2026), fit 285s, mean k 1.014
+B lag 30 2026-10: cutoff 2026-09-01, 28,140 rows (5,124 from 2026), fit 238s, mean k 1.005
+Saved C:\Users\Administrator\GitHub\KTMB-ETS-Ridership-XAI\data\processed\drift\wf_B_l30.csv; total fit time 35.1 min

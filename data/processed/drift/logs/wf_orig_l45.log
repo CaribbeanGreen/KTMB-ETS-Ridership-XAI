@@ -1,0 +1,10 @@
+orig lag 45 2026-02: cutoff 2025-12-18, 22,743 rows (0 from 2026), fit 200s, mean k 1.014
+orig lag 45 2026-03: cutoff 2026-01-15, 23,331 rows (315 from 2026), fit 206s, mean k 0.982
+orig lag 45 2026-04: cutoff 2026-02-15, 23,982 rows (966 from 2026), fit 208s, mean k 1.000
+orig lag 45 2026-05: cutoff 2026-03-17, 24,612 rows (1,596 from 2026), fit 214s, mean k 1.006
+orig lag 45 2026-06: cutoff 2026-04-17, 25,263 rows (2,247 from 2026), fit 222s, mean k 1.100
+orig lag 45 2026-07: cutoff 2026-05-17, 25,893 rows (2,877 from 2026), fit 267s, mean k 1.117
+orig lag 45 2026-08: cutoff 2026-06-17, 26,544 rows (3,528 from 2026), fit 258s, mean k 1.128
+orig lag 45 2026-09: cutoff 2026-07-18, 27,195 rows (4,179 from 2026), fit 286s, mean k 1.120
+orig lag 45 2026-10: cutoff 2026-08-17, 27,825 rows (4,809 from 2026), fit 240s, mean k 1.094
+Saved C:\Users\Administrator\GitHub\KTMB-ETS-Ridership-XAI\data\processed\drift\wf_orig_l45.csv; total fit time 35.0 min

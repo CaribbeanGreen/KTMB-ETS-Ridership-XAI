@@ -1,0 +1,39 @@
+Data ends 2026-10-15; forecasting 2026-10-16 to 2027-01-31 for 21 districts (today is 2026-12-02).
+1) Training the forecast model on all 29,064 rows (2023-01-01 to 2026-10-15) ...
+    tree 10/100  (26335 nodes, depth 20)
+    tree 20/100  (26941 nodes, depth 20)
+    tree 30/100  (27975 nodes, depth 20)
+    tree 40/100  (28263 nodes, depth 20)
+    tree 50/100  (28295 nodes, depth 20)
+    tree 60/100  (27157 nodes, depth 20)
+    tree 70/100  (29281 nodes, depth 20)
+    tree 80/100  (27015 nodes, depth 20)
+    tree 90/100  (27361 nodes, depth 20)
+    tree 100/100  (26519 nodes, depth 20)
+   done in 253s, saved rf_forecast_b.npz (with the demand-period input)
+2) 2,268 future district-days built
+3) Weather from Open-Meteo ...
+   Open-Meteo recent weather: 1,008 rows
+   Open-Meteo weather forecast: 315 rows
+   Monthly average weather (2023-2026): 945 rows
+4) TreeSHAP for 2,268 rows (rows unchanged since the last run are reused) ...
+   tree 10/100 for 2,268 new rows  (184s, about 1655s left)
+   tree 20/100 for 2,268 new rows  (373s, about 1491s left)
+   tree 30/100 for 2,268 new rows  (554s, about 1292s left)
+   tree 40/100 for 2,268 new rows  (732s, about 1099s left)
+   tree 50/100 for 2,268 new rows  (914s, about 914s left)
+   tree 60/100 for 2,268 new rows  (1095s, about 730s left)
+   tree 70/100 for 2,268 new rows  (1283s, about 550s left)
+   tree 80/100 for 2,268 new rows  (1463s, about 366s left)
+   tree 90/100 for 2,268 new rows  (1644s, about 183s left)
+   tree 100/100 for 2,268 new rows  (1824s, about 0s left)
+   2,268 rows computed, 0 reused, 1824s; additivity check max error 3.6e-12 trips
+
+5) Wrote C:\Users\Administrator\GitHub\KTMB-ETS-Ridership-XAI\data\processed\forecast\forecast.csv and C:\Users\Administrator\GitHub\KTMB-ETS-Ridership-XAI\dashboard\forecast.js
+Busiest forecast days for the whole network:
+   2026-11-15  15,701 trips  (Deepavali)
+   2026-11-07  15,592 trips  (Deepavali)
+   2026-11-06  15,483 trips  (Deepavali)
+   2026-11-14  15,444 trips  (Deepavali)
+   2026-11-08  15,436 trips  (Deepavali)
+Open C:\Users\Administrator\GitHub\KTMB-ETS-Ridership-XAI\dashboard\index.html in your browser.

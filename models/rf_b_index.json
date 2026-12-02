@@ -1,0 +1,112 @@
+{
+  "2026-01": {
+    "cutoff": "2025-11-17",
+    "train_rows": 22092,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-02": {
+    "cutoff": "2025-12-18",
+    "train_rows": 22743,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-03": {
+    "cutoff": "2026-01-15",
+    "train_rows": 23331,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-04": {
+    "cutoff": "2026-02-15",
+    "train_rows": 23982,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-05": {
+    "cutoff": "2026-03-17",
+    "train_rows": 24612,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-06": {
+    "cutoff": "2026-04-17",
+    "train_rows": 25263,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-07": {
+    "cutoff": "2026-05-17",
+    "train_rows": 25893,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-08": {
+    "cutoff": "2026-06-17",
+    "train_rows": 26544,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-09": {
+    "cutoff": "2026-07-18",
+    "train_rows": 27195,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  },
+  "2026-10": {
+    "cutoff": "2026-08-17",
+    "train_rows": 27825,
+    "params": {
+      "n_trees": 100,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "max_features": 0.5,
+      "random_state": 42
+    }
+  }
+}

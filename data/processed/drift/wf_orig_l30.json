@@ -1,0 +1,102 @@
+{
+  "features": [
+    "day_of_week",
+    "is_weekend",
+    "month",
+    "is_public_holiday",
+    "is_holiday_eve",
+    "days_to_festival",
+    "days_since_festival",
+    "is_festive_period",
+    "is_ramadan",
+    "temp_mean_c",
+    "rain_mm",
+    "population_k",
+    "hh_income_median_rm"
+  ],
+  "lag": 30,
+  "m_shrink": Infinity,
+  "months": [
+    {
+      "month": "2026-02",
+      "train_cutoff": "2026-01-02",
+      "train_rows": 23058,
+      "train_rows_2026": 42,
+      "test_rows": 588,
+      "fit_seconds": 203.1,
+      "oob_r2": 0.9871487792800642
+    },
+    {
+      "month": "2026-03",
+      "train_cutoff": "2026-01-30",
+      "train_rows": 23646,
+      "train_rows_2026": 630,
+      "test_rows": 651,
+      "fit_seconds": 208.1,
+      "oob_r2": 0.9869756400737765
+    },
+    {
+      "month": "2026-04",
+      "train_cutoff": "2026-03-02",
+      "train_rows": 24297,
+      "train_rows_2026": 1281,
+      "test_rows": 630,
+      "fit_seconds": 211.3,
+      "oob_r2": 0.9865434298588649
+    },
+    {
+      "month": "2026-05",
+      "train_cutoff": "2026-04-01",
+      "train_rows": 24927,
+      "train_rows_2026": 1911,
+      "test_rows": 651,
+      "fit_seconds": 216.8,
+      "oob_r2": 0.9857364456467446
+    },
+    {
+      "month": "2026-06",
+      "train_cutoff": "2026-05-02",
+      "train_rows": 25578,
+      "train_rows_2026": 2562,
+      "test_rows": 630,
+      "fit_seconds": 230.2,
+      "oob_r2": 0.9851481443099779
+    },
+    {
+      "month": "2026-07",
+      "train_cutoff": "2026-06-01",
+      "train_rows": 26208,
+      "train_rows_2026": 3192,
+      "test_rows": 651,
+      "fit_seconds": 267.9,
+      "oob_r2": 0.9848004190425225
+    },
+    {
+      "month": "2026-08",
+      "train_cutoff": "2026-07-02",
+      "train_rows": 26859,
+      "train_rows_2026": 3843,
+      "test_rows": 651,
+      "fit_seconds": 264.7,
+      "oob_r2": 0.9847666779934272
+    },
+    {
+      "month": "2026-09",
+      "train_cutoff": "2026-08-02",
+      "train_rows": 27510,
+      "train_rows_2026": 4494,
+      "test_rows": 630,
+      "fit_seconds": 287.2,
+      "oob_r2": 0.9846749022764636
+    },
+    {
+      "month": "2026-10",
+      "train_cutoff": "2026-09-01",
+      "train_rows": 28140,
+      "train_rows_2026": 5124,
+      "test_rows": 315,
+      "fit_seconds": 234.8,
+      "oob_r2": 0.984052782226101
+    }
+  ]
+}
