@@ -795,19 +795,19 @@
      "Type a date, or use the ‹ › arrows to move one day. Past days also show what really happened; " +
      "future days are forecasts."],
     ["#predict", "3. Press Predict", "The answer appears below."],
-    ["#hx .k27", "4. Read the four numbers",
+    ["#hx .k27", "4. What: read the four numbers",
      "<b>Predicted trips</b> for that day, how much busier or quieter it is than a <b>normal</b> day of the same week, " +
      "the <b>demand level</b> (Quieter, Normal, Busier or Surge, filled in blue) and the district's share of the whole line. " +
      "For a past day the last number is the <b>actual</b> trips instead."],
-    ["#hx .st28", "5. The three-week story",
-     "Blue: predicted trips. Grey: a normal day, so the gap is the surge. Black: what really happened (past days). " +
-     "<b>1</b> marks the chosen day and <b>2</b> the peak. The three boxes below read <b>Context</b>, <b>Insight</b>, <b>Action</b>."],
-    ["#why", "6. See why",
+    ["#hx .st28", "5. The three weeks around it",
+     "The heading says what matters in the chart. Blue: predicted trips. Grey: a normal day, so the gap is the surge. " +
+     "Black: what really happened (past days). <b>1</b> marks the chosen day and <b>2</b> the peak."],
+    ["#why", "6. Why: see the reasons",
      "Read it from top to bottom: it starts at the district's base level, each bar is one reason that adds trips " +
      "(<b>navy</b>, for example a public holiday) or removes them (<b>grey</b>), and it ends at the prediction. The longest bar is the main reason."],
-    ["#todo", "7. What to do", "Suggested actions for station and train staff on that day."],
+    ["#todo", "7. How: what to do", "Suggested actions for station and train staff on that day. The first one is also the page title."],
     ["#sx", "8. The whole line ahead",
-     "The Upcoming surges tab: four numbers for the whole ETS line, then one chart of every coming day with the festive peaks numbered.", "surges"],
+     "The Upcoming surges tab: where to add capacity first, four numbers for the whole ETS line, then one chart of every coming day with the festive peaks numbered.", "surges"],
     ["#extra-map", "9. Where the surges are",
      "Each district's busiest coming day as a sorted bar list and on a map of the ETS line: a bigger circle means more extra trips. Click one to open that day.", "surges"],
     ["#dx", "10. How it works and how accurate it is",
@@ -965,21 +965,30 @@ document.documentElement.dataset.pv="d31";
       var fx=-1;w.forEach(function(r,j){if(fx<0&&r[7])fx=j});
       var lab=function(j,t,n,dy){return '<circle class="an-c" cx="'+X(j)+'" cy="'+Y(w[j][2])+'" r="13"/><text class="an-n" x="'+X(j)+'" y="'+(Y(w[j][2])+5)+'" text-anchor="middle">'+n+'</text><text class="an-t" x="'+X(j)+'" y="'+(Y(w[j][2])+dy)+'" text-anchor="middle">'+t+'</text>'};
       s+='<text class="an-t" x="'+(X(w.length-1)+4)+'" y="'+(Y(w[w.length-1][3])+4)+'">normal day</text>';
-      if(pk!==o.k) s+=lab(pk,"peak "+fmt(w[pk][2])+" · "+(+w[pk][0].slice(8))+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+w[pk][0].slice(5,7)-1],2,-22);
-      s+=lab(o.k,"this day "+fmt(w[o.k][2]),1,36);
+      if(pk!==o.k) s+=lab(pk,"peak",2,-22);
+      s+=lab(o.k,"this day",1,36);
     }
     return s+'</svg>';}
-  R[31]=function(D){var a=document.querySelector("#actions li"),act=a?short(a.title||a.textContent):"Plan for the expected demand",past=D.act!=null;
-    var err=past&&D.act?(D.pred-D.act)/D.act*100:0;
-    var k4=past?'<div><p class="lab">Actual trips</p><p class="big">'+fmt(D.act)+'</p><p class="cap">prediction '+(err>=0?"over":"under")+' by '+Math.abs(err).toFixed(1)+'%</p></div>'
+  function insightTitle(D){var o=win(D,21),w=o.w;if(D.act!=null){var e=(D.pred-D.act)/D.act*100;return 'Actual trips were '+fmt(D.act)+': the forecast was '+Math.abs(e).toFixed(0)+'% '+(e>=0?'over':'under');}
+    var pk=0;w.forEach(function(r,j){if(r[2]>w[pk][2])pk=j});var dd=Math.round((new Date(w[pk][0])-new Date(D.date))/864e5);
+    if(pk===o.k) return 'This is the busiest day of the three weeks';
+    return 'Demand peaks '+Math.abs(dd)+' day'+(Math.abs(dd)>1?'s':'')+' '+(dd>0?'later':'earlier')+', at '+fmt(w[pk][2])+' trips on '+(+w[pk][0].slice(8))+' '+MON3[+w[pk][0].slice(5,7)-1];}
+  var MON3=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  R[31]=function(D){var past=D.act!=null;
+    var k4=past?'<div><p class="lab">Actual trips</p><p class="big">'+fmt(D.act)+'</p></div>'
                :'<div><p class="lab">Share of the ETS line</p><p class="big">'+Math.round(D.pred/D.net*100)+'%</p><p class="cap">of '+fmt(D.net)+' trips that day</p></div>';
-    return '<div class="k27"><div><p class="lab">Predicted trips</p><p class="big">'+fmt(D.pred)+'</p><p class="cap">'+D.d+' · '+D.sdate+'</p></div><div><p class="lab">vs a normal '+D.wd+'</p><p class="big">'+pf(D.pct)+'</p><p class="cap">normal '+D.wd+': '+fmt(D.norm)+' trips</p></div><div><p class="lab">Demand level</p><p class="big sm">'+D.st+'</p>'+scale(D)+'</div>'+k4+'</div>'+
-     '<div class="card st28"><p class="lab">'+D.d+' over 21 days · blue: predicted · grey: a normal day'+(past?' · black: actual':'')+'</p>'+lineChart(D,innerWidth<760?640:1100,innerWidth<760?360:280,{ann:1,l:20,r:90,t:40,b:30})+
-     '<div class="steps"><div><b>1</b><span><em>Context</em>A normal '+D.wd+' here: about '+fmt(D.norm)+' trips</span></div><div><b>2</b><span><em>Insight</em>'+D.sdate+': '+fmt(D.pred)+' trips predicted, '+pf(D.pct)+(past?'; actual '+fmt(D.act):'')+'</span></div><div><b>3</b><span><em>Action</em>'+act+'</span></div></div></div>';};
+    return '<h3 class="sec">What: the forecast</h3><div class="k27"><div class="k1"><p class="lab">Predicted trips</p><p class="big">'+fmt(D.pred)+'</p></div><div><p class="lab">vs a normal '+D.wd+'</p><p class="big">'+pf(D.pct)+'</p><p class="cap">normal '+D.wd+': '+fmt(D.norm)+'</p></div><div><p class="lab">Demand level</p>'+scale(D)+'</div>'+k4+'</div>'+
+     '<div class="card st28"><h3 class="ttl">'+insightTitle(D)+'</h3><p class="key"><i class="kp"></i>predicted <i class="kn"></i>normal '+D.wd+(past?' <i class="ka"></i>actual':'')+'</p>'+lineChart(D,innerWidth<760?640:1100,innerWidth<760?360:260,{ann:1,l:20,r:90,t:40,b:30})+'</div>';};
   function relabel(){ document.querySelectorAll("#factors svg text").forEach(function(t){ if(/^Normal level for /.test(t.textContent)) t.textContent=t.textContent.replace(/^Normal level for /,"Base level, ")+" (all days)"; });
-    var ft=$("factor-total"); if(ft&&/normal level/.test(ft.textContent)) ft.textContent=ft.textContent.replace("normal level","base level"); }
+    var ft=$("factor-total"); if(ft&&/normal level/.test(ft.textContent)) ft.textContent=ft.textContent.replace("normal level","base level");
+    var names=[].filter.call(document.querySelectorAll("#factors svg text.wf-name"),function(t){return !t.classList.contains("wf-key")}).map(function(t){return t.textContent}),
+        vals=[].filter.call(document.querySelectorAll("#factors svg text.wf-val"),function(t){return !t.classList.contains("wf-key")}).map(function(t){return +t.textContent.replace(/[−–]/,"-").replace(/[+,]/g,"")}),bi=-1;
+    vals.forEach(function(v,i){if(v>0&&(bi<0||v>vals[bi])&&!/^Other/.test(names[i]))bi=i});
+    $("h-why").textContent=bi<0?"Why: no condition adds trips on this day":"Why: "+names[bi].replace(/ \(.*\)$/,"")+" adds the most (+"+fmt(vals[bi])+" trips)";
+    $("h-todo").textContent="How: recommended action"; }
   function draw(){ var D=data(); setTimeout(relabel,50); if(!D.d||!D.row){ hx.innerHTML=''; return; }
-    $("hero-kicker").textContent=D.st; $("hero-title").textContent=D.d+" · "+D.sdate;
+    var a1=document.querySelector("#actions li"),ta=a1?short(a1.title||a1.textContent):"Run the normal timetable";
+    $("hero-kicker").textContent=D.st+" · "+D.d; $("hero-title").textContent=ta+" on "+D.sdate;
     hx.innerHTML=R[N](D);
     [].forEach.call($("actions").children,function(li){ if(li.dataset.done) return; var t=li.textContent; li.dataset.done=1; li.title=t;
       var ti=short(t), rest=t.indexOf(ti)===0?t.slice(ti.length).replace(/^[:;,.]?\s*(and\s+)?/,""):t; rest=rest.charAt(0).toUpperCase()+rest.slice(1);
@@ -1022,7 +1031,7 @@ document.documentElement.dataset.pv="d31";
     dates.forEach(function(d,j){if(d.slice(8)==="01"||j===0)s+='<text class="tc-x" x="'+X(j)+'" y="'+(H-8)+'">'+sd(d)+'</text>'});
     s+='<text class="tc-ll" x="'+(X(dates.length-1)+4)+'" y="'+(Y(tot[dates[dates.length-1]].n)+4)+'">normal</text>';
     if(opt.ann){var seen={},n=0;dates.forEach(function(d,j){var f=tot[d].f;if(!f||seen[f])return;var grp=dates.filter(function(x){return tot[x].f===f});var pk=grp.reduce(function(a,x){return tot[x].p>tot[a].p?x:a},grp[0]);seen[f]=1;n++;var k=dates.indexOf(pk);
-      s+='<circle class="an-c" cx="'+X(k)+'" cy="'+Y(tot[pk].p)+'" r="13"/><text class="an-n" x="'+X(k)+'" y="'+(Y(tot[pk].p)+5)+'" text-anchor="middle">'+n+'</text><text class="an-t" x="'+(X(k)<W*0.4?X(k)+18:X(k)-18)+'" y="'+(Y(tot[pk].p)-6)+'" text-anchor="'+(X(k)<W*0.4?'start':'end')+'">'+f+' peak · '+fmt(tot[pk].p)+' trips · '+sd(pk)+'</text>'});}
+      s+='<circle class="an-c" cx="'+X(k)+'" cy="'+Y(tot[pk].p)+'" r="13"/><text class="an-n" x="'+X(k)+'" y="'+(Y(tot[pk].p)+5)+'" text-anchor="middle">'+n+'</text><text class="an-t" x="'+(X(k)<W*0.4?X(k)+18:X(k)-18)+'" y="'+(Y(tot[pk].p)-6)+'" text-anchor="'+(X(k)<W*0.4?'start':'end')+'">'+f+' peak · '+sd(pk)+'</text>'});}
     else{var k=dates.indexOf(busiest);s+='<circle class="tc-d" cx="'+X(k)+'" cy="'+Y(tot[busiest].p)+'" r="6"/><text class="an-t" x="'+(X(k)-10)+'" y="'+(Y(tot[busiest].p)-10)+'" text-anchor="end">Busiest: '+fmt(tot[busiest].p)+' trips · '+sd(busiest)+'</text>';}
     return s+'</svg>';}
   // ---------- data & model view (shared, visual) ----------
@@ -1036,16 +1045,15 @@ document.documentElement.dataset.pv="d31";
        '<p class="lab" style="margin-top:14px">Error on festive days (lower is better)</p>'+acc(M.festive_mape,"m","This model")+acc(M.naive_festive_mape,"b","Same-weekday average")+
        '<p class="cap">Since May 2026 forecasts run about 12% below actual: read them as a conservative estimate.</p></div></div>';}
   // ---------- surges view per design ----------
-  function kpis(){return '<div class="k27 kx"><div><p class="lab">Biggest surge</p><p class="big">+'+fmt(top.e)+'</p><p class="cap">'+top.k+' · '+sd(top.d)+'</p></div><div><p class="lab">Busiest day on the line</p><p class="big">'+fmt(tot[busiest].p)+'</p><p class="cap">'+sd(busiest)+'</p></div><div><p class="lab">Extra trips on the busiest day</p><p class="big">+'+fmt(tot[busiest].p-tot[busiest].n)+'</p><p class="cap">whole line, above a normal day</p></div><div><p class="lab">Festive periods ahead</p><p class="big">'+fests.length+'</p><p class="cap">'+(fests.join(' · ')||'none in the forecast')+'</p></div></div>';}
+  function kpis(){return '<div class="k27 kx"><div><p class="lab">Surge days ahead</p><p class="big">'+fut.filter(function(r){return r[2]/r[3]-1>=.15}).length+'</p><p class="cap">district-days 15% or more above normal</p></div><div><p class="lab">Busiest day on the line</p><p class="big">'+fmt(tot[busiest].p)+'</p><p class="cap">'+sd(busiest)+'</p></div><div><p class="lab">Extra trips on the busiest day</p><p class="big">+'+fmt(tot[busiest].p-tot[busiest].n)+'</p><p class="cap">whole line, above a normal day</p></div><div><p class="lab">Festive periods ahead</p><p class="big">'+fests.length+'</p><p class="cap">'+(fests.join(' · ')||'none in the forecast')+'</p></div></div>';}
   var S={};
-  S[31]=function(){var avgN=dates.reduce(function(a,d){return a+tot[d].n},0)/dates.length;
-    return kpis()+'<div class="card st28"><p class="lab">Predicted trips on the whole ETS line, '+sd(dates[0])+' – '+sd(dates[dates.length-1])+' · grey: a normal day · shaded: festive period</p>'+totChart(innerWidth<760?640:1100,innerWidth<760?380:300,{ann:1,t:40,r:70})+
-    '<div class="steps"><div><b>1</b><span><em>Context</em>A normal day on the whole line: about '+fmt(avgN)+' trips</span></div><div><b>2</b><span><em>Insight</em>Busiest day: '+fmt(tot[busiest].p)+' trips on '+sd(busiest)+(tot[busiest].f?' ('+tot[busiest].f+')':'')+'</span></div><div><b>3</b><span><em>Action</em>Add capacity first in '+top.k+' (+'+fmt(top.e)+' on '+sd(top.d)+')</span></div></div></div>';};
+  S[31]=function(){
+    return '<h3 class="sec">What: the whole line</h3>'+kpis()+'<div class="card st28"><h3 class="ttl">'+(fests.length?fests.join(' and ')+' lift the whole line above a normal day':'No festive period in the forecast')+'</h3><p class="key"><i class="kp"></i>predicted, whole ETS line <i class="kn"></i>normal day <i class="kf"></i>festive period</p>'+totChart(innerWidth<760?640:1100,innerWidth<760?380:280,{ann:1,t:40,r:70})+'</div>';};
   function dataKpis(){return '<div class="k27 kx"><div><p class="lab">Fit on daily network trips</p><p class="big">R² '+M.network_r2+'</p><p class="cap">2026 validation data</p></div><div><p class="lab">Festive-day error</p><p class="big">'+M.festive_mape+'%</p><p class="cap">vs '+M.naive_festive_mape+'% for a same-weekday average</p></div><div><p class="lab">Training data</p><p class="big">'+fmt(DS.studyRows)+'</p><p class="cap">district-days, '+DS.districts+' districts, '+DS.features+' inputs</p></div><div><p class="lab">Forecast refresh</p><p class="big">06:00</p><p class="cap">daily · model retrained monthly</p></div></div>';}
   function build(){
     var sx=document.createElement("section"); sx.id="sx"; sx.dataset.tab="surges"; sx.innerHTML=S[N](); $("main").insertBefore(sx,$("extra-peaks"));
     var dx=document.createElement("section"); dx.id="dx"; dx.dataset.tab="data"; dx.innerHTML=(N===31?dataKpis():'')+dataView(); $("main").insertBefore(dx,$("layer-status"));
-    var h=document.createElement("section"); h.className="vhero"; h.dataset.tab="surges"; h.innerHTML='<p id="hk2">Upcoming surges</p><h1>'+top.k+' has the biggest surge: +'+fmt(top.e)+' on '+sd(top.d)+'</h1>'; $("main").insertBefore(h,sx);
+    var h=document.createElement("section"); h.className="vhero"; h.dataset.tab="surges"; h.innerHTML='<p id="hk2">Upcoming surges</p><h1>Add capacity first in '+top.k+': +'+fmt(top.e)+' trips on '+sd(top.d)+'</h1>'; $("main").insertBefore(h,sx);
     var h2=document.createElement("section"); h2.className="vhero"; h2.dataset.tab="data"; h2.innerHTML='<p id="hk3">Data & model</p><h1>Trained on '+fmt(DS.studyRows)+' district-days; '+Math.round((1-M.festive_mape/M.naive_festive_mape)*100)+'% less error on festive days than a simple average</h1>'; $("main").insertBefore(h2,dx);
     var pt=$("peaks-title"); if(pt) pt.textContent="Busiest day per district, by extra trips";
     [sx,dx,h,h2].forEach(function(e){e.hidden=(e.dataset.tab!==(window.ETS_TAB||"day"))});

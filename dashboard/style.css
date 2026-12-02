@@ -619,3 +619,81 @@ svg.wf .wf-up{fill:var(--ink)} svg.wf .wf-down{fill:#cbd5e1}
   .ab{grid-template-columns:120px 1fr 50px}
   .pk li{grid-template-columns:1fr 70px 56px}
 }
+
+/* ===================== D32: KTMB timetable style (replaces the template look of D31) =====================
+   Own palette (KTMB navy, one signal blue), one type family (Barlow; condensed cut for figures),
+   no cards or shadows: sections are separated by rules and space (Few 2006: no non-data ink).
+   Text structure follows DSC651 Topic 4: title = call to action, then What / Why / How, each fact said once. */
+:root{--navy:#0b2a5b;--navy-2:#16397a;--ink:#14181f;--muted:#5b6370;--accent:#0a5cc2;--rule:#d5d9df;--rule-2:#eceef1;
+  --page:#fbfaf8;--panel:#fbfaf8;--tile2:#f2f1ed;--text:"Barlow",system-ui,sans-serif;--fig:"Barlow Condensed","Barlow",sans-serif}
+body{font-family:var(--text);font-size:15px;background:var(--page)}
+/* header: KTMB navy band, white train back as in the original */
+#top{background:var(--navy) !important;color:#fff;border-bottom:0}
+#top h1{color:#fff;font-family:var(--fig);font-weight:600;font-size:24px;letter-spacing:.01em}
+#top h1::before{background:#fff;box-shadow:inset 0 -5px 0 var(--accent);border-radius:2px}
+#top p{color:#b9c6dc}
+#top::before{background:linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)) 0 0 / 100% 1px no-repeat !important;height:1px}
+#top::after{--train-body:#ffffff;--train-window:#0b2a5b;--train-stripe:#c8102e;--train-gap:#0b2a5b}
+#help{background:#fff !important;color:var(--navy) !important;border-radius:2px !important}
+#mode{background:transparent !important;color:#fff !important;border:1px solid rgba(255,255,255,.5) !important;border-radius:2px !important}
+#tabs{background:var(--page) !important;border-bottom:1px solid var(--ink) !important}
+#tabs [role=tab]{font-family:var(--fig);font-size:17px;font-weight:600;letter-spacing:.02em;color:var(--muted);border-radius:0}
+#tabs [role=tab][aria-selected=true]{color:var(--navy);border-bottom:3px solid var(--navy)}
+/* no cards */
+#main > section,#why,#todo,#features-details,.card,.k27,#main > #layer-input{background:transparent !important;border:0 !important;border-radius:0 !important;box-shadow:none !important}
+#main > section:not(#hero):not(.vhero):not(#sx):not(#dx):not(#layer-input),.card,#why,#todo{border-top:2px solid var(--ink) !important;padding:14px 0 0 !important}
+#main > #layer-input{border-top:1px solid var(--rule) !important;border-bottom:1px solid var(--rule) !important;padding:10px 0 !important}
+#layer-output{gap:26px !important}
+/* title = the call to action */
+#hero-kicker{color:var(--accent) !important;font-weight:600;font-size:13px;letter-spacing:.1em}
+#hero-kicker::before{border-radius:0 !important;width:10px !important;height:10px !important}
+#hero-title,.vhero h1{font-family:var(--fig) !important;font-weight:600 !important;font-size:44px !important;line-height:1.05 !important;color:var(--navy) !important;letter-spacing:0 !important}
+.vhero p{color:var(--accent) !important}
+/* section labels What / Why / How */
+h3.sec,#h-why,#h-todo,#why h3,#todo h3{font-family:var(--fig) !important;font-size:20px !important;font-weight:600 !important;color:var(--ink) !important;letter-spacing:.01em;margin:0 0 10px}
+h3.ttl{font-family:var(--fig);font-size:22px;font-weight:600;color:var(--navy);margin:0 0 2px}
+.key{font-size:12.5px;color:var(--muted);margin:0 0 4px;display:flex;gap:14px;align-items:center}
+.key i{display:inline-block;width:18px;height:3px;margin-right:5px;vertical-align:middle}
+.kp{background:var(--accent)} .kn{background:#9aa1ab} .ka{background:var(--ink)} .kf{background:rgba(10,92,194,.15);height:10px !important}
+/* the four numbers: a timetable row with vertical rules */
+.k27{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--rule) !important;border-bottom:1px solid var(--rule) !important}
+.k27 > div{border-left:1px solid var(--rule);padding:12px 18px !important}
+.k27 > div:first-child{border-left:0;padding-left:0 !important}
+.k27 .big{font-family:var(--fig) !important;font-weight:600 !important;font-size:52px !important;color:var(--navy) !important;line-height:1 !important;font-variant-numeric:tabular-nums;letter-spacing:0 !important}
+.k27 .k1 .big{color:var(--accent) !important}
+.k27 .lab,.lab{font-size:12px !important;font-weight:600 !important;text-transform:uppercase;letter-spacing:.08em;color:var(--muted) !important}
+.k27 .cap,.cap{font-size:13px;color:var(--muted)}
+.scale span{border-radius:0 !important;background:var(--rule-2) !important;padding:16px 0 5px !important;font-size:12px}
+.scale span.on{background:var(--accent) !important;color:#fff !important}
+.steps{display:none !important}
+/* charts */
+.lc-p,.tc-p{stroke:var(--accent) !important;stroke-width:3px !important} .lc-n,.tc-n{stroke:#9aa1ab !important}
+.lc-act{stroke:var(--ink) !important} .lc-a,.tc-a{opacity:0 !important}
+.an-c{fill:var(--navy) !important} .an-t,.lc-t.on{font-family:var(--text);fill:var(--ink) !important}
+.lc-t,.tc-x,.tc-y{font-family:var(--text)}
+.tc-span{fill:var(--accent) !important;opacity:.08 !important}
+svg.wf .wf-up{fill:var(--navy)} svg.wf .wf-down{fill:#b8bec7} svg.wf text{font-family:var(--text)}
+#factor-total,.wf-legend{display:none !important}
+/* actions: a list with rules, square icons */
+#actions li{background:transparent !important;border:0 !important;border-bottom:1px solid var(--rule) !important;border-radius:0 !important;padding:10px 0 12px 50px !important}
+#actions .ai{border-radius:2px !important;background:var(--navy) !important;left:0 !important}
+#actions li:first-child .ai{background:var(--accent) !important}
+#actions b{font-family:var(--fig);font-size:17px;font-weight:600}
+/* inputs */
+select,input[type=date],button{border-radius:2px !important;border-color:var(--ink) !important}
+#predict{background:var(--navy) !important;border-color:var(--navy) !important;border-radius:2px !important;font-family:var(--fig);font-size:16px;letter-spacing:.03em}
+/* data view: accuracy said once (in the number row) */
+.dx-acc{display:none !important} .src,.st{background:transparent !important;border-left:3px solid var(--navy);border-radius:0 !important}
+.si{border-radius:2px !important}
+.tl,.tl i{border-radius:0 !important}
+.pk li{border-radius:0 !important} .pk-b,.pk-b i{border-radius:0 !important}
+.pk li.on{background:rgba(10,92,194,.07) !important}
+/* dark mode keeps the same structure */
+:root[data-theme="dark"]{--page:#0f141c;--panel:#0f141c;--ink:#e6eaf0;--muted:#a2acba;--rule:#2b3442;--rule-2:#1c2430;--navy:#a9c1ef;--accent:#6aaeff}
+[data-theme="dark"] #top{background:#0b2a5b !important}
+[data-theme="dark"] .k27 .big{color:var(--ink) !important} [data-theme="dark"] .k27 .k1 .big{color:var(--accent) !important}
+@media (max-width:760px){.k27 .big{font-size:38px !important} #hero-title,.vhero h1{font-size:32px !important} .k27 > div:first-child{padding-left:18px !important} .k27 > div:nth-child(odd){border-left:0} }
+#tabs [role=tab]{border-bottom:3px solid transparent !important} #tabs [role=tab][aria-selected=true]{border-bottom-color:var(--navy) !important}
+.dxg{grid-template-columns:1fr !important} .srcs{grid-template-columns:repeat(4,1fr) !important}
+@media (max-width:760px){.srcs{grid-template-columns:1fr 1fr !important}}
+@media (max-width:760px){.k27{grid-template-columns:1fr 1fr !important} .k27 > div{border-top:1px solid var(--rule)} .k27 > div:nth-child(-n+2){border-top:0} .k27 > div:nth-child(even){border-left:1px solid var(--rule) !important} .k27 .big{font-size:34px !important} h3.ttl{font-size:19px}}
